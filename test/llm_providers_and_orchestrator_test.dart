@@ -174,7 +174,34 @@ void main() {
       expect(body['system_instruction'], samplePrompt.systemInstruction);
       expect(body['input'], samplePrompt.userContent);
       expect(body.containsKey('temperature'), isFalse);
+      expect(body.containsKey('generation_config'), isFalse);
       expect((body['response_format'] as Map)['mime_type'], 'application/json');
+    });
+
+    test('sets thinking_level=low for gemini-helium to reduce summarization latency', () async {
+      final mock = _MockHttpClientAdapter((options) async {
+        return _jsonResponse({
+          'id': 'int_456',
+          'steps': [
+            {
+              'type': 'model_output',
+              'content': [
+                {'type': 'text', 'text': validSummaryJson},
+              ],
+            },
+          ],
+        });
+      });
+
+      final provider = GeminiProvider(
+        apiKey: 'secret-gem-key',
+        model: 'gemini-helium',
+        dio: Dio()..httpClientAdapter = mock,
+      );
+
+      await provider.generateJson(samplePrompt);
+      final body = mock.requests.single.data as Map<String, dynamic>;
+      expect(body['generation_config'], {'thinking_level': 'low'});
     });
 
     test('maps 403/429/timeout/cancel safely without exposing key', () async {

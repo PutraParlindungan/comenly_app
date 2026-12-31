@@ -56,7 +56,9 @@ Kembalikan HANYA 1 objek JSON valid tanpa teks tambahan atau markdown, dengan st
 }
 ''';
 
-  /// JSON Schema compatible with Gemini Interactions API structured output.
+  /// Lightweight JSON Schema for Gemini Interactions API structured output.
+  /// Numeric range checks and 100% normalization are enforced client-side by
+  /// SummaryJsonParser to keep server-side constrained decoding fast.
   static Map<String, dynamic> get responseJsonSchema => {
         'type': 'object',
         'required': [
@@ -76,9 +78,9 @@ Kembalikan HANYA 1 objek JSON valid tanpa teks tambahan atau markdown, dengan st
             'type': 'object',
             'required': ['positif', 'netral', 'negatif'],
             'properties': {
-              'positif': {'type': 'integer', 'minimum': 0, 'maximum': 100},
-              'netral': {'type': 'integer', 'minimum': 0, 'maximum': 100},
-              'negatif': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+              'positif': {'type': 'integer'},
+              'netral': {'type': 'integer'},
+              'negatif': {'type': 'integer'},
             },
           },
           'nuance': {
@@ -90,14 +92,10 @@ Kembalikan HANYA 1 objek JSON valid tanpa teks tambahan atau markdown, dengan st
               'tanya_info',
             ],
             'properties': {
-              'bercanda': {'type': 'integer', 'minimum': 0, 'maximum': 100},
-              'sarkas': {'type': 'integer', 'minimum': 0, 'maximum': 100},
-              'kritik_saran': {
-                'type': 'integer',
-                'minimum': 0,
-                'maximum': 100,
-              },
-              'tanya_info': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+              'bercanda': {'type': 'integer'},
+              'sarkas': {'type': 'integer'},
+              'kritik_saran': {'type': 'integer'},
+              'tanya_info': {'type': 'integer'},
             },
           },
           'pro': {
@@ -115,7 +113,7 @@ Kembalikan HANYA 1 objek JSON valid tanpa teks tambahan atau markdown, dengan st
               'required': ['nama', 'persen'],
               'properties': {
                 'nama': {'type': 'string'},
-                'persen': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+                'persen': {'type': 'integer'},
               },
             },
           },
@@ -131,7 +129,7 @@ Kembalikan HANYA 1 objek JSON valid tanpa teks tambahan atau markdown, dengan st
                   'enum': ['Positif', 'Netral', 'Negatif'],
                 },
                 'nuansa': {'type': 'string'},
-                'likes': {'type': 'integer', 'minimum': 0},
+                'likes': {'type': 'integer'},
               },
             },
           },

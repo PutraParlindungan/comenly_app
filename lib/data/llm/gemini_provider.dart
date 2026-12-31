@@ -20,8 +20,8 @@ class GeminiProvider implements LlmProvider {
         _dio = dio ??
             Dio(
               BaseOptions(
-                connectTimeout: const Duration(seconds: 30),
-                receiveTimeout: const Duration(seconds: 30),
+                connectTimeout: const Duration(seconds: 20),
+                receiveTimeout: const Duration(seconds: 120),
                 sendTimeout: const Duration(seconds: 30),
               ),
             );
@@ -51,6 +51,8 @@ class GeminiProvider implements LlmProvider {
     }
 
     try {
+      final thinkingLevel = AiModels.thinkingLevelFor(_modelName);
+
       // Uses header auth (never ?key= query) and omits deprecated sampling params.
       final response = await _dio.post<dynamic>(
         _interactionsEndpoint,
@@ -59,6 +61,8 @@ class GeminiProvider implements LlmProvider {
           'system_instruction': prompt.systemInstruction,
           'input': prompt.userContent,
           'store': false,
+          if (thinkingLevel != null)
+            'generation_config': {'thinking_level': thinkingLevel},
           'response_format': {
             'type': 'text',
             'mime_type': 'application/json',
@@ -126,7 +130,7 @@ class GeminiProvider implements LlmProvider {
         error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.sendTimeout) {
       return const NetworkTimeoutException(
-        'Koneksi ke Gemini timeout. Periksa jaringan lalu coba lagi.',
+        'Koneksi ke Gemini timeout. Coba lagi atau pilih Gemini 3.5 Flash-Lite / Groq di Setelan.',
       );
     }
     if (error.type == DioExceptionType.connectionError) {

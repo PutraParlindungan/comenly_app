@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/constants/ai_models.dart';
 import '../../core/constants/app_links.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
@@ -26,6 +27,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final TextEditingController _aiController = TextEditingController();
 
   AiProviderType _selectedProvider = AiProviderType.gemini;
+  String _selectedModel = AiModels.defaultGeminiModel;
   bool _obscureYoutubeKey = true;
   bool _obscureAiKey = true;
   bool _didHydrate = false;
@@ -49,6 +51,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _youtubeController.text = config.youtubeApiKey;
     _aiController.text = config.aiApiKey;
     _selectedProvider = config.aiProvider;
+    _selectedModel = _resolveModelForProvider(
+      config.aiProvider,
+      config.aiModel,
+    );
+  }
+
+  String _resolveModelForProvider(AiProviderType provider, String candidate) {
+    final options = AiModels.forProvider(provider);
+    final trimmed = candidate.trim();
+    if (options.any((option) => option.id == trimmed)) {
+      return trimmed;
+    }
+    return AiModels.defaultFor(provider);
   }
 
   ByokConfig _buildDraftConfig() {
@@ -56,6 +71,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       youtubeApiKey: _youtubeController.text.trim(),
       aiProvider: _selectedProvider,
       aiApiKey: _aiController.text.trim(),
+      aiModel: _selectedModel,
     );
   }
 
@@ -132,6 +148,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _youtubeController.clear();
       _aiController.clear();
       _selectedProvider = AiProviderType.gemini;
+      _selectedModel = AiModels.defaultGeminiModel;
       _testResult = null;
     });
     _showSnackBar('Semua API Key telah dihapus dari perangkat.');
@@ -338,8 +355,68 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     if (value == null) return;
                     setState(() {
                       _selectedProvider = value;
+                      _selectedModel = AiModels.defaultFor(value);
                       _testResult = null;
                     });
+                  },
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  'Model AI',
+                  style: theme.textTheme.labelLarge,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Builder(
+                  builder: (context) {
+                    final modelOptions = AiModels.forProvider(_selectedProvider);
+                    final activeModelId = _resolveModelForProvider(
+                      _selectedProvider,
+                      _selectedModel,
+                    );
+                    final activeOption = modelOptions.firstWhere(
+                      (option) => option.id == activeModelId,
+                      orElse: () => modelOptions.first,
+                    );
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              key: const Key('ai_model_dropdown'),
+                              value: activeModelId,
+                              isExpanded: true,
+                              items: [
+                                for (final option in modelOptions)
+                                  DropdownMenuItem<String>(
+                                    value: option.id,
+                                    child: Text(
+                                      option.label,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (value) {
+                                if (value == null) return;
+                                setState(() => _selectedModel = value);
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          activeOption.description,
+                          style: theme.textTheme.labelMedium,
+                        ),
+                      ],
+                    );
                   },
                 ),
                 const SizedBox(height: AppSpacing.lg),

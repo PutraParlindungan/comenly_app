@@ -7,38 +7,44 @@ class AiModelOption {
     required this.label,
     required this.description,
     required this.provider,
+    this.thinkingLevel,
   });
 
   final String id;
   final String label;
   final String description;
   final AiProviderType provider;
+
+  /// Optional reasoning effort hint for models that support `thinking_level`.
+  final String? thinkingLevel;
 }
 
 /// Centralized catalog of supported LLM models so UI Settings and providers
 /// share a single source of truth instead of hardcoding model IDs.
 abstract final class AiModels {
-  static const String defaultGeminiModel = 'gemini-helium';
+  static const String defaultGeminiModel = 'gemini-3.5-flash-lite';
   static const String defaultGroqModel = 'llama-3.3-70b-versatile';
 
   static const List<AiModelOption> geminiModels = [
     AiModelOption(
-      id: 'gemini-helium',
-      label: 'Gemini Helium (Default)',
-      description: 'Cepat, akurat, dan hemat token untuk ringkasan harian.',
+      id: 'gemini-3.5-flash-lite',
+      label: 'Gemini 3.5 Flash-Lite (Default)',
+      description: 'Paling cepat, ringan, dan stabil di free tier untuk ringkasan harian.',
       provider: AiProviderType.gemini,
+    ),
+    AiModelOption(
+      id: 'gemini-helium',
+      label: 'Gemini Helium',
+      description: 'Lebih mendalam, tapi bisa lebih lambat atau antre di free tier.',
+      provider: AiProviderType.gemini,
+      thinkingLevel: 'low',
     ),
     AiModelOption(
       id: 'gemini-4-hydrogen',
       label: 'Gemini 4 Hydrogen',
-      description: 'Alternatif seimbang untuk pemahaman nuansa & sarkasme.',
+      description: 'Alternatif reasoning seimbang; bisa lebih lambat di free tier.',
       provider: AiProviderType.gemini,
-    ),
-    AiModelOption(
-      id: 'gemini-3.5-flash-lite',
-      label: 'Gemini 3.5 Flash-Lite',
-      description: 'Paling ringan dan hemat kuota untuk volume tinggi.',
-      provider: AiProviderType.gemini,
+      thinkingLevel: 'low',
     ),
   ];
 
@@ -69,5 +75,14 @@ abstract final class AiModels {
       AiProviderType.gemini => defaultGeminiModel,
       AiProviderType.groq => defaultGroqModel,
     };
+  }
+
+  static String? thinkingLevelFor(String modelId) {
+    for (final option in [...geminiModels, ...groqModels]) {
+      if (option.id == modelId) {
+        return option.thinkingLevel;
+      }
+    }
+    return null;
   }
 }
