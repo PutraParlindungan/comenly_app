@@ -70,3 +70,9 @@ class NoCommentsException extends AppException {
     super.userMessage = 'Video ini belum memiliki komentar untuk dirangkum.',
   ]);
 }
+
+class InvalidAiResponseException extends AppException {
+  const InvalidAiResponseException([
+    super.userMessage = 'Respons AI tidak sesuai format. Silakan coba lagi.',
+  ]);
+}

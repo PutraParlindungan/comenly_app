@@ -39,6 +39,7 @@ class ByokConfigNotifier extends AsyncNotifier<ByokConfig> {
       youtubeApiKey: config.youtubeApiKey.trim(),
       aiProvider: config.aiProvider,
       aiApiKey: config.aiApiKey.trim(),
+      aiModel: config.aiModel.trim(),
     );
     await ref.read(secureStorageServiceProvider).saveConfig(sanitized);
     state = AsyncData(sanitized);

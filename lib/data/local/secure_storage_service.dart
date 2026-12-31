@@ -16,6 +16,7 @@ class SecureStorageService {
   static const String _youtubeApiKey = 'youtube_api_key';
   static const String _aiProviderKey = 'ai_provider';
   static const String _aiApiKey = 'ai_api_key';
+  static const String _aiModelKey = 'ai_model';
 
   final FlutterSecureStorage _storage;
 
@@ -25,12 +26,14 @@ class SecureStorageService {
         _storage.read(key: _youtubeApiKey),
         _storage.read(key: _aiProviderKey),
         _storage.read(key: _aiApiKey),
+        _storage.read(key: _aiModelKey),
       ]);
 
       return ByokConfig(
         youtubeApiKey: (results[0] ?? '').trim(),
         aiProvider: AiProviderType.fromStorage(results[1]),
         aiApiKey: (results[2] ?? '').trim(),
+        aiModel: (results[3] ?? '').trim(),
       );
     } on PlatformException {
       // Fall back to empty config instead of crashing startup if OS keystore fails.
@@ -41,6 +44,7 @@ class SecureStorageService {
   Future<void> saveConfig(ByokConfig config) async {
     final youtubeKey = config.youtubeApiKey.trim();
     final aiKey = config.aiApiKey.trim();
+    final aiModel = config.aiModel.trim();
 
     await Future.wait([
       if (youtubeKey.isEmpty)
@@ -55,6 +59,10 @@ class SecureStorageService {
         _storage.delete(key: _aiApiKey)
       else
         _storage.write(key: _aiApiKey, value: aiKey),
+      if (aiModel.isEmpty)
+        _storage.delete(key: _aiModelKey)
+      else
+        _storage.write(key: _aiModelKey, value: aiModel),
     ]);
   }
 
@@ -63,6 +71,7 @@ class SecureStorageService {
       _storage.delete(key: _youtubeApiKey),
       _storage.delete(key: _aiProviderKey),
       _storage.delete(key: _aiApiKey),
+      _storage.delete(key: _aiModelKey),
     ]);
   }
 }
