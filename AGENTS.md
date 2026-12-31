@@ -61,3 +61,17 @@
 - Setelah mengubah kode, selalu jalankan `flutter analyze` dan pastikan tidak ada error sebelum melapor selesai.
 - Minta konfirmasi user terlebih dahulu sebelum menambah *package* eksternal baru atau mengubah arsitektur utama.
 - Tulis kode yang bersih, mudah dibaca, dan berikan penjelasan singkat di akhir setiap perubahan agar user ikut paham alurnya.
+
+## 7. Format Rencana & Ringkasan (Ramah Pemula)
+Setiap `implementation_plan.md` dan laporan hasil wajib dibagi menjadi 2 bagian jelas:
+
+1. **Bagian untuk Manusia (Bahasa Sederhana & Utuh)**
+   - Jelaskan keseluruhan rencana secara runtut tanpa istilah teknis rumit (hindari menyebut nama API, class, atau exception mentah tanpa penjelasan singkat).
+   - Cakup:
+     - **Yang akan berubah di aplikasi:** layar baru, tombol baru, dan alur pengguna dari awal sampai akhir.
+     - **Penyesuaian dari rencana awal & alasannya:** pakai analogi atau manfaat nyata (misal: "supaya API key tidak bocor" atau "biar layar tidak kedip saat dibuka").
+     - **Cara saya mencobanya nanti:** langkah klik manual untuk memastikan fiturnya jalan.
+     - **Yang perlu saya perhatikan/setujui:** risiko, pilihan desain, atau hal yang belum termasuk di fase ini.
+
+2. **Bagian Teknis (Cetak Biru untuk Eksekusi Agent)**
+   - Taruh semua detail teknis lengkap di bawah bagian pertama (struktur file, nama class, state management, endpoint, header, dan daftar automated test).

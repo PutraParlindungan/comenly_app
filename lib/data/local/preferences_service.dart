@@ -7,6 +7,7 @@ class PreferencesService {
   PreferencesService(this._prefs);
 
   static const String _themeModeKey = 'theme_mode';
+  static const String _onboardingCompletedKey = 'has_completed_onboarding';
 
   final SharedPreferences _prefs;
 
@@ -26,5 +27,13 @@ class PreferencesService {
       ThemeMode.system => 'system',
     };
     return _prefs.setString(_themeModeKey, value);
+  }
+
+  bool hasCompletedOnboarding() {
+    return _prefs.getBool(_onboardingCompletedKey) ?? false;
+  }
+
+  Future<void> setOnboardingCompleted(bool completed) {
+    return _prefs.setBool(_onboardingCompletedKey, completed);
   }
 }

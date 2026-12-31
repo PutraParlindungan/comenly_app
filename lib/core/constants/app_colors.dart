@@ -11,13 +11,13 @@ abstract final class AppColors {
   static const Color lightDivider = Color(0xFFE5E7EB);
   static const Color lightAccent = Color(0xFF2563EB);
 
-  // Dark palette
-  static const Color darkBackground = Color(0xFF0E1116);
-  static const Color darkSurface = Color(0xFF161B22);
-  static const Color darkSurfaceMuted = Color(0xFF1F2630);
-  static const Color darkTextPrimary = Color(0xFFE6EDF3);
-  static const Color darkTextSecondary = Color(0xFF8B949E);
-  static const Color darkDivider = Color(0xFF21262D);
+  // Dark palette (neutral charcoal grays, avoiding bluish tint)
+  static const Color darkBackground = Color(0xFF0F0F0F);
+  static const Color darkSurface = Color(0xFF181818);
+  static const Color darkSurfaceMuted = Color(0xFF242424);
+  static const Color darkTextPrimary = Color(0xFFF1F1F1);
+  static const Color darkTextSecondary = Color(0xFFA1A1AA);
+  static const Color darkDivider = Color(0xFF2C2C2C);
   static const Color darkAccent = Color(0xFF3B82F6);
 
   // Sentiment & status accents (restricted to dots, thin bars, and small text)
