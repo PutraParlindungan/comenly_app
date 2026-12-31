@@ -6,6 +6,7 @@ import '../../core/theme/app_semantic_colors.dart';
 import '../layout/app_destination.dart';
 import '../layout/navigation_provider.dart';
 import '../providers/app_settings_providers.dart';
+import '../widgets/comenly_logo.dart';
 
 /// Three-slide first-run onboarding screen.
 /// When [isReplay] is true (opened from Settings), finishing pops the route
@@ -71,23 +72,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'C',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
+                      const ComenlyLogo(size: 30),
                       const SizedBox(width: AppSpacing.sm),
                       Text(
                         'Comenly',

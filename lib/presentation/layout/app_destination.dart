@@ -14,8 +14,8 @@ enum AppDestination {
   ),
   guide(
     label: 'Panduan',
-    icon: Icons.help_outline_rounded,
-    selectedIcon: Icons.help_rounded,
+    icon: Icons.menu_book_outlined,
+    selectedIcon: Icons.menu_book_rounded,
   ),
   settings(
     label: 'Setelan',

@@ -17,6 +17,7 @@ abstract final class AppTheme {
         textSecondary: AppColors.lightTextSecondary,
         divider: AppColors.lightDivider,
         accent: AppColors.lightAccent,
+        onAccent: AppColors.lightOnAccent,
         semantic: const AppSemanticColors(
           positive: AppColors.lightPositive,
           neutral: AppColors.lightNeutral,
@@ -37,6 +38,7 @@ abstract final class AppTheme {
         textSecondary: AppColors.darkTextSecondary,
         divider: AppColors.darkDivider,
         accent: AppColors.darkAccent,
+        onAccent: AppColors.darkOnAccent,
         semantic: const AppSemanticColors(
           positive: AppColors.darkPositive,
           neutral: AppColors.darkNeutral,
@@ -57,6 +59,7 @@ abstract final class AppTheme {
     required Color textSecondary,
     required Color divider,
     required Color accent,
+    required Color onAccent,
     required AppSemanticColors semantic,
   }) {
     final baseScheme = ColorScheme.fromSeed(
@@ -64,10 +67,10 @@ abstract final class AppTheme {
       brightness: brightness,
     );
 
-    // Override neutral surfaces explicitly so canvas and cards keep exact hex contrast.
+    // Override neutral surfaces explicitly so light/dark backgrounds stay strictly neutral.
     final colorScheme = baseScheme.copyWith(
       primary: accent,
-      onPrimary: Colors.white,
+      onPrimary: onAccent,
       surface: surface,
       onSurface: textPrimary,
       onSurfaceVariant: textSecondary,
@@ -146,7 +149,7 @@ abstract final class AppTheme {
           letterSpacing: -0.2,
         ),
       ),
-      // Cards rely on subtle surface contrast rather than hard borders.
+      // Crisp 1px hairline border gives cards editorial clarity without heavy shadows.
       cardTheme: CardThemeData(
         color: surface,
         elevation: 0,
@@ -154,6 +157,7 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+          side: BorderSide(color: divider, width: 1),
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -161,9 +165,32 @@ abstract final class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        height: 64,
+        indicatorColor:
+            accent.withValues(alpha: brightness == Brightness.light ? 0.12 : 0.16),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? accent : textSecondary,
+            size: 22,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium?.copyWith(
+            fontSize: 11.5,
+            color: selected ? accent : textSecondary,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
+      ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surface,
-        indicatorColor: accent.withValues(alpha: brightness == Brightness.light ? 0.10 : 0.18),
+        indicatorColor: accent.withValues(alpha: brightness == Brightness.light ? 0.12 : 0.16),
         selectedIconTheme: IconThemeData(color: accent, size: 22),
         unselectedIconTheme: IconThemeData(color: textSecondary, size: 22),
         selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
@@ -177,7 +204,7 @@ abstract final class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: Colors.white,
+          foregroundColor: onAccent,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
@@ -196,7 +223,7 @@ abstract final class AppTheme {
           side: WidgetStatePropertyAll(BorderSide(color: divider)),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
-              return accent.withValues(alpha: brightness == Brightness.light ? 0.10 : 0.18);
+              return accent.withValues(alpha: brightness == Brightness.light ? 0.12 : 0.16);
             }
             return surface;
           }),

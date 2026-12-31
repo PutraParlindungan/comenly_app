@@ -12,6 +12,7 @@ import '../layout/app_destination.dart';
 import '../layout/navigation_provider.dart';
 import '../providers/summarizer_provider.dart';
 import '../widgets/calm_error_card.dart';
+import '../widgets/delete_summary_dialog.dart';
 import '../widgets/loading_progress_card.dart';
 import '../widgets/sentiment_bar.dart';
 
@@ -80,6 +81,13 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     }
   }
 
+  Future<void> _deleteSummary() async {
+    final deleted = await confirmAndDeleteSummary(context, ref, _result);
+    if (deleted && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   void _openSettingsAndPop() {
     ref.read(navigationProvider.notifier).select(AppDestination.settings);
     Navigator.of(context).pop();
@@ -92,205 +100,252 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     final summaryState = ref.watch(summarizerProvider);
     final meta = _result.videoMetadata;
 
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = screenWidth < AppBreakpoints.mobileMaxWidth;
+    final horizontalPadding = isCompact
+        ? AppSpacing.lg
+        : (screenWidth <= AppBreakpoints.tabletMaxWidth
+            ? AppSpacing.sectionGap
+            : AppSpacing.desktopPadding);
+
+    final tldrBlock = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 15,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  'RINGKASAN & VIBE',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(_result.tldr, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppSpacing.md),
+            const Divider(),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Suasana komentar: ${_result.vibe}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final sentimentCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'SENTIMEN UTAMA (100%)',
+              style: theme.textTheme.labelMedium?.copyWith(
+                letterSpacing: 0.6,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SentimentBar(polarity: _result.sentiment),
+            const SizedBox(height: AppSpacing.lg),
+            const Divider(),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'NUANSA KOMENTAR',
+              style: theme.textTheme.labelMedium?.copyWith(
+                letterSpacing: 0.6,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                _NuanceChip(
+                  icon: Icons.sentiment_satisfied_outlined,
+                  label: 'Bercanda',
+                  percent: _result.nuance.bercanda,
+                ),
+                _NuanceChip(
+                  icon: Icons.lightbulb_outline_rounded,
+                  label: 'Kritik & Saran',
+                  percent: _result.nuance.kritikSaran,
+                ),
+                _NuanceChip(
+                  icon: Icons.help_outline_rounded,
+                  label: 'Tanya/Info',
+                  percent: _result.nuance.tanyaInfo,
+                ),
+                _NuanceChip(
+                  icon: Icons.bolt_rounded,
+                  label: 'Sarkas',
+                  percent: _result.nuance.sarkas,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final detailTabsBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<ResultDetailTab>(
+            key: const Key('result_detail_tabs'),
+            segments: [
+              for (final tab in ResultDetailTab.values)
+                ButtonSegment<ResultDetailTab>(
+                  value: tab,
+                  label: Text(tab.label),
+                ),
+            ],
+            selected: {_selectedTab},
+            showSelectedIcon: false,
+            onSelectionChanged: (selection) {
+              setState(() => _selectedTab = selection.first);
+            },
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          child: KeyedSubtree(
+            key: ValueKey(_selectedTab),
+            child: switch (_selectedTab) {
+              ResultDetailTab.proKontra => _ProKontraSection(
+                  pro: _result.pro,
+                  kontra: _result.kontra,
+                ),
+              ResultDetailTab.topik => _TopicsSection(
+                  topics: _result.topik,
+                ),
+              ResultDetailTab.highlight => _HighlightsSection(
+                  highlights: _result.highlight,
+                ),
+            },
+          ),
+        ),
+      ],
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Hasil Rangkuman'),
         actions: [
-          TextButton.icon(
-            key: const Key('copy_summary_button'),
-            onPressed: _copySummary,
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: const Text('Salin'),
-          ),
+          if (isCompact)
+            IconButton(
+              key: const Key('copy_summary_button'),
+              tooltip: 'Salin ringkasan',
+              onPressed: _copySummary,
+              icon: const Icon(Icons.copy_rounded, size: 20),
+            )
+          else
+            TextButton.icon(
+              key: const Key('copy_summary_button'),
+              onPressed: _copySummary,
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Salin'),
+            ),
           IconButton(
             key: const Key('refresh_summary_button'),
-            tooltip: 'Perbarui rangkuman',
+            tooltip: 'Rangkum ulang video',
             onPressed: summaryState.isLoading ? null : _refreshSummary,
             icon: const Icon(Icons.refresh_rounded),
+          ),
+          IconButton(
+            key: const Key('delete_summary_button'),
+            tooltip: 'Hapus rangkuman',
+            onPressed: summaryState.isLoading ? null : _deleteSummary,
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: summaryState.isLoading ? null : semantic.textSecondary,
+            ),
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: SafeArea(
         top: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppBreakpoints.contentMaxWidth,
-            ),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                AppSpacing.desktopPadding,
-              ),
-              children: [
-                if (summaryState.isLoading) ...[
-                  LoadingProgressCard(
-                    progress: summaryState.progress ??
-                        SummarizationProgress.fromStage(
-                          SummarizationStage.fetchingMetadata,
-                        ),
-                    onCancel: () =>
-                        ref.read(summarizerProvider.notifier).cancel(),
-                  ),
-                  const SizedBox(height: AppSpacing.sectionGap),
-                ],
-                if (!summaryState.isLoading && summaryState.error != null) ...[
-                  CalmErrorCard(
-                    error: summaryState.error!,
-                    onOpenSettings: _openSettingsAndPop,
-                    onRetry: _refreshSummary,
-                    onDismiss: () =>
-                        ref.read(summarizerProvider.notifier).clearError(),
-                  ),
-                  const SizedBox(height: AppSpacing.sectionGap),
-                ],
-
-                // 1. Video Header
-                _VideoHeader(
-                  thumbnailUrl: meta.thumbnailUrl,
-                  title: meta.title,
-                  channelName: meta.channelName,
-                  analyzedCount: _result.analyzedCommentCount,
-                  filteredSpamCount: _result.filteredSpamCount,
-                  providerLabel:
-                      '${_result.provider.label} · ${_result.modelName}',
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // 2. TL;DR & Vibe (borderless clean reading block)
-                Text(
-                  'RINGKASAN & VIBE',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    letterSpacing: 0.6,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(_result.tldr, style: theme.textTheme.bodyLarge),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.auto_awesome_outlined,
-                      size: 16,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        'Suasana komentar: ${_result.vibe}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // 3. Two-Layer Sentiment & Nuance Card
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.cardPadding),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'SENTIMEN UTAMA (100%)',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            letterSpacing: 0.6,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        SentimentBar(polarity: _result.sentiment),
-                        const SizedBox(height: AppSpacing.lg),
-                        const Divider(),
-                        const SizedBox(height: AppSpacing.lg),
-                        Text(
-                          'NUANSA KOMENTAR',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            letterSpacing: 0.6,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.sm,
-                          children: [
-                            _NuanceChip(
-                              label: 'Bercanda',
-                              percent: _result.nuance.bercanda,
-                            ),
-                            _NuanceChip(
-                              label: 'Kritik & Saran',
-                              percent: _result.nuance.kritikSaran,
-                            ),
-                            _NuanceChip(
-                              label: 'Tanya/Info',
-                              percent: _result.nuance.tanyaInfo,
-                            ),
-                            _NuanceChip(
-                              label: 'Sarkas',
-                              percent: _result.nuance.sarkas,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // 4. Progressive Disclosure Detail Tabs
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<ResultDetailTab>(
-                    key: const Key('result_detail_tabs'),
-                    segments: [
-                      for (final tab in ResultDetailTab.values)
-                        ButtonSegment<ResultDetailTab>(
-                          value: tab,
-                          label: Text(tab.label),
-                        ),
-                    ],
-                    selected: {_selectedTab},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (selection) {
-                      setState(() => _selectedTab = selection.first);
-                    },
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-
-                switch (_selectedTab) {
-                  ResultDetailTab.proKontra => _ProKontraSection(
-                      pro: _result.pro,
-                      kontra: _result.kontra,
-                    ),
-                  ResultDetailTab.topik => _TopicsSection(
-                      topics: _result.topik,
-                    ),
-                  ResultDetailTab.highlight => _HighlightsSection(
-                      highlights: _result.highlight,
-                    ),
-                },
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Analisis berdasarkan ${_result.analyzedCommentCount} komentar teratas.',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: semantic.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            AppSpacing.sm,
+            horizontalPadding,
+            AppSpacing.desktopPadding,
           ),
+          children: [
+            if (summaryState.isLoading) ...[
+              LoadingProgressCard(
+                progress: summaryState.progress ??
+                    SummarizationProgress.fromStage(
+                      SummarizationStage.fetchingMetadata,
+                    ),
+                onCancel: () =>
+                    ref.read(summarizerProvider.notifier).cancel(),
+              ),
+              const SizedBox(height: AppSpacing.sectionGap),
+            ],
+            if (!summaryState.isLoading && summaryState.error != null) ...[
+              CalmErrorCard(
+                error: summaryState.error!,
+                onOpenSettings: _openSettingsAndPop,
+                onRetry: _refreshSummary,
+                onDismiss: () =>
+                    ref.read(summarizerProvider.notifier).clearError(),
+              ),
+              const SizedBox(height: AppSpacing.sectionGap),
+            ],
+
+            // 1. Video Header
+            _VideoHeader(
+              thumbnailUrl: meta.thumbnailUrl,
+              title: meta.title,
+              channelName: meta.channelName,
+              analyzedCount: _result.analyzedCommentCount,
+              filteredSpamCount: _result.filteredSpamCount,
+              providerLabel:
+                  '${_result.provider.label} · ${_result.modelName}',
+            ),
+            const SizedBox(height: AppSpacing.sectionGap),
+
+            // 2. TL;DR & Vibe
+            tldrBlock,
+            const SizedBox(height: AppSpacing.sectionGap),
+
+            // 3. Two-Layer Sentiment & Nuance
+            sentimentCard,
+            const SizedBox(height: AppSpacing.sectionGap),
+
+            // 4. Progressive Disclosure Detail Tabs (Pro & Kontra stays 2-column on wide screens)
+            detailTabsBlock,
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Analisis berdasarkan ${_result.analyzedCommentCount} komentar teratas.',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: semantic.textSecondary,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -380,10 +435,12 @@ class _VideoHeader extends StatelessWidget {
 
 class _NuanceChip extends StatelessWidget {
   const _NuanceChip({
+    required this.icon,
     required this.label,
     required this.percent,
   });
 
+  final IconData icon;
   final String label;
   final int percent;
 
@@ -393,17 +450,24 @@ class _NuanceChip extends StatelessWidget {
     final semantic = context.semanticColors;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
         color: semantic.surfaceMuted,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
-        '$label $percent%',
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.onSurface,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: semantic.textSecondary),
+          const SizedBox(width: 6),
+          Text(
+            '$label $percent%',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -426,18 +490,20 @@ class _ProKontraSection extends StatelessWidget {
       title: 'Yang disukai (Pro)',
       emptyText: 'Tidak ada poin pujian khusus yang menonjol.',
       items: pro,
+      icon: Icons.thumb_up_outlined,
       dotColor: semantic.positive,
     );
     final kontraCard = _PointListCard(
       title: 'Yang dikritik (Kontra)',
       emptyText: 'Tidak ada kritik menonjol dari penonton.',
       items: kontra,
+      icon: Icons.thumb_down_outlined,
       dotColor: semantic.negative,
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= AppBreakpoints.mobileMaxWidth) {
+        if (constraints.maxWidth >= 500) {
           return Row(
             key: const Key('pro_kontra_two_column'),
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -467,12 +533,14 @@ class _PointListCard extends StatelessWidget {
     required this.title,
     required this.emptyText,
     required this.items,
+    required this.icon,
     required this.dotColor,
   });
 
   final String title;
   final String emptyText;
   final List<String> items;
+  final IconData icon;
   final Color dotColor;
 
   @override
@@ -487,14 +555,7 @@ class _PointListCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+                Icon(icon, size: 17, color: dotColor),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(title, style: theme.textTheme.titleMedium),

@@ -7,6 +7,7 @@ import '../../data/adapters/youtube_adapter.dart';
 import '../../data/llm/gemini_provider.dart';
 import '../../data/llm/groq_provider.dart';
 import '../../data/llm/llm_provider.dart';
+import '../../data/local/history_database.dart';
 import '../../data/models/byok_config.dart';
 import '../../data/models/summary_result.dart';
 import '../../domain/services/summarizer_orchestrator.dart';
@@ -129,15 +130,18 @@ class SummarizerNotifier extends Notifier<SummarizerState> {
         },
       );
 
-      if (_activeCancelToken == cancelToken) {
-        _activeCancelToken = null;
-        state = SummarizerState(
-          lastUrl: trimmedUrl,
-          lastLimit: commentLimit,
-        );
+      // Abort before touching other providers if reload/dispose occurred mid-flight.
+      if (_activeCancelToken != cancelToken) {
+        return null;
       }
 
-      ref.read(recentSummariesProvider.notifier).addOrReplace(result);
+      _activeCancelToken = null;
+      state = SummarizerState(
+        lastUrl: trimmedUrl,
+        lastLimit: commentLimit,
+      );
+
+      await ref.read(recentSummariesProvider.notifier).addOrReplace(result);
       return result;
     } on RequestCancelledException {
       if (_activeCancelToken == cancelToken) {
@@ -197,33 +201,49 @@ final summarizerProvider =
   SummarizerNotifier.new,
 );
 
-/// In-session recent summary list shown on Home; wired to SQLite in Phase 6.
-class RecentSummariesNotifier extends Notifier<List<SummaryResult>> {
-  @override
-  List<SummaryResult> build() => const [];
+/// Local SQLite history repository; overridable with [InMemoryHistoryRepository] in tests.
+final historyRepositoryProvider = Provider<HistoryRepository>((ref) {
+  final db = HistoryDatabase();
+  ref.onDispose(db.close);
+  return db;
+});
 
-  void addOrReplace(SummaryResult result) {
+/// Persistent summary history backed by local SQLite.
+class RecentSummariesNotifier extends AsyncNotifier<List<SummaryResult>> {
+  @override
+  Future<List<SummaryResult>> build() {
+    return ref.read(historyRepositoryProvider).getAll();
+  }
+
+  Future<void> addOrReplace(SummaryResult result) async {
+    await ref.read(historyRepositoryProvider).upsert(result);
+    final current = state.value ?? const <SummaryResult>[];
     final updated = [
       result,
-      for (final item in state)
+      for (final item in current)
         if (item.videoMetadata.videoId != result.videoMetadata.videoId) item,
     ];
-    state = List.unmodifiable(updated);
+    state = AsyncData(List.unmodifiable(updated));
   }
 
-  void removeByVideoId(String videoId) {
-    state = List.unmodifiable([
-      for (final item in state)
-        if (item.videoMetadata.videoId != videoId) item,
-    ]);
+  Future<void> removeByVideoId(String videoId) async {
+    await ref.read(historyRepositoryProvider).deleteByVideoId(videoId);
+    final current = state.value ?? const <SummaryResult>[];
+    state = AsyncData(
+      List.unmodifiable([
+        for (final item in current)
+          if (item.videoMetadata.videoId != videoId) item,
+      ]),
+    );
   }
 
-  void clear() {
-    state = const [];
+  Future<void> clear() async {
+    await ref.read(historyRepositoryProvider).clearAll();
+    state = const AsyncData(<SummaryResult>[]);
   }
 }
 
 final recentSummariesProvider =
-    NotifierProvider<RecentSummariesNotifier, List<SummaryResult>>(
+    AsyncNotifierProvider<RecentSummariesNotifier, List<SummaryResult>>(
   RecentSummariesNotifier.new,
 );

@@ -8,9 +8,13 @@ import '../../core/constants/app_links.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
 import '../../core/theme/theme_mode_provider.dart';
+import '../../data/local/preferences_service.dart';
 import '../../data/models/byok_config.dart';
 import '../../domain/services/connection_test_service.dart';
 import '../providers/app_settings_providers.dart';
+import '../providers/summarizer_provider.dart';
+import '../widgets/collapsible_card.dart';
+import '../widgets/comenly_logo.dart';
 import 'onboarding_screen.dart';
 
 /// Full Settings screen covering BYOK credentials, future Direct Mode slot,
@@ -31,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _obscureYoutubeKey = true;
   bool _obscureAiKey = true;
   bool _didHydrate = false;
+  bool _isByokExpanded = true;
   bool _isSaving = false;
   bool _isTesting = false;
 
@@ -55,6 +60,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       config.aiProvider,
       config.aiModel,
     );
+    // Keep BYOK collapsed when already configured so Appearance & Data are immediately visible.
+    _isByokExpanded = !config.isConfigured;
   }
 
   String _resolveModelForProvider(AiProviderType provider, String candidate) {
@@ -176,9 +183,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
 
     if (confirmed != true || !mounted) return;
-    _showSnackBar(
-      'Belum ada riwayat tersimpan. Penyimpanan riwayat lokal aktif pada Fase 6.',
-    );
+    await ref.read(recentSummariesProvider.notifier).clear();
+    if (!mounted) return;
+    _showSnackBar('Semua riwayat lokal telah dihapus.');
   }
 
   Future<void> _openExternalLink(Uri url) async {
@@ -216,10 +223,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final theme = Theme.of(context);
     final semantic = context.semanticColors;
     final themeMode = ref.watch(themeModeProvider);
+    final textScale = ref.watch(textScaleProvider);
+    final textScaleNotifier = ref.read(textScaleProvider.notifier);
+    final appVersionAsync = ref.watch(appVersionProvider);
     final byokAsync = ref.watch(byokConfigProvider);
 
     byokAsync.whenData(_hydrateFromConfig);
     final storedConfig = byokAsync.value ?? const ByokConfig();
+    final themeModeLabel = switch (themeMode) {
+      ThemeMode.light => 'Light',
+      ThemeMode.dark => 'Dark',
+      ThemeMode.system => 'Sistem',
+    };
 
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpacing.desktopPadding),
@@ -228,386 +243,452 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Text('Setelan', style: theme.textTheme.headlineMedium),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Atur koneksi API, tampilan aplikasi, dan data lokal.',
+          'Ketuk bagian yang ingin diatur untuk membuka opsinya.',
           style: theme.textTheme.bodyMedium,
         ),
         const SizedBox(height: AppSpacing.sectionGap),
 
-        // 1. Connection Mode (BYOK active + Future Direct Mode slot)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.cardPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Mode Koneksi API', style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Pilih cara Comenly terhubung ke layanan YouTube dan AI.',
-                  style: theme.textTheme.bodyMedium,
+        // 1. Connection Mode (collapsible; collapsed by default)
+        CollapsibleCard(
+          headerKey: const Key('connection_mode_collapsible_header'),
+          leadingIcon: Icons.cloud_sync_outlined,
+          title: 'Mode Koneksi API',
+          subtitle: 'BYOK (Aktif) · Mode Langsung Pakai segera hadir.',
+          initiallyExpanded: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pilih cara Comenly terhubung ke layanan YouTube dan AI.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<ConnectionMode>(
+                  segments: const [
+                    ButtonSegment<ConnectionMode>(
+                      value: ConnectionMode.byok,
+                      label: Text('BYOK (Aktif)'),
+                    ),
+                    ButtonSegment<ConnectionMode>(
+                      value: ConnectionMode.direct,
+                      label: Text('Langsung Pakai'),
+                      enabled: false,
+                    ),
+                  ],
+                  selected: const {ConnectionMode.byok},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (_) {},
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<ConnectionMode>(
-                    segments: const [
-                      ButtonSegment<ConnectionMode>(
-                        value: ConnectionMode.byok,
-                        label: Text('BYOK (Aktif)'),
-                      ),
-                      ButtonSegment<ConnectionMode>(
-                        value: ConnectionMode.direct,
-                        label: Text('Langsung Pakai'),
-                        enabled: false,
-                      ),
-                    ],
-                    selected: const {ConnectionMode.byok},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (_) {},
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Mode Langsung Pakai (server tanpa setup key) segera hadir.',
-                  style: theme.textTheme.labelMedium,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Mode Langsung Pakai (server tanpa setup key) segera hadir.',
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
 
-        // 2. BYOK Configuration
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.cardPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Konfigurasi BYOK',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    _ConnectionStatusPill(
-                      isConfigured: storedConfig.isConfigured,
-                      isLoading: byokAsync.isLoading,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'API Key disimpan lokal secara terenkripsi dan tidak pernah dikirim ke server pihak ketiga.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'YouTube Data API Key',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextField(
-                  key: const Key('youtube_api_key_field'),
-                  controller: _youtubeController,
-                  obscureText: _obscureYoutubeKey,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    hintText: 'AIza...',
-                    suffixIcon: IconButton(
-                      tooltip: _obscureYoutubeKey
-                          ? 'Tampilkan YouTube API Key'
-                          : 'Sembunyikan YouTube API Key',
-                      icon: Icon(
-                        _obscureYoutubeKey
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                      onPressed: () {
-                        setState(
-                          () => _obscureYoutubeKey = !_obscureYoutubeKey,
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Provider AI',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<AiProviderType>(
-                  key: const Key('ai_provider_dropdown'),
-                  initialValue: _selectedProvider,
-                  decoration: const InputDecoration(),
-                  items: [
-                    for (final provider in AiProviderType.values)
-                      DropdownMenuItem<AiProviderType>(
-                        value: provider,
-                        child: Text(provider.label),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _selectedProvider = value;
-                      _selectedModel = AiModels.defaultFor(value);
-                      _testResult = null;
-                    });
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Model AI',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Builder(
-                  builder: (context) {
-                    final modelOptions = AiModels.forProvider(_selectedProvider);
-                    final activeModelId = _resolveModelForProvider(
-                      _selectedProvider,
-                      _selectedModel,
-                    );
-                    final activeOption = modelOptions.firstWhere(
-                      (option) => option.id == activeModelId,
-                      orElse: () => modelOptions.first,
-                    );
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        InputDecorator(
-                          decoration: const InputDecoration(
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 4,
-                            ),
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              key: const Key('ai_model_dropdown'),
-                              value: activeModelId,
-                              isExpanded: true,
-                              items: [
-                                for (final option in modelOptions)
-                                  DropdownMenuItem<String>(
-                                    value: option.id,
-                                    child: Text(
-                                      option.label,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                              ],
-                              onChanged: (value) {
-                                if (value == null) return;
-                                setState(() => _selectedModel = value);
-                              },
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          activeOption.description,
-                          style: theme.textTheme.labelMedium,
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  '${_selectedProvider.label} API Key',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextField(
-                  key: const Key('ai_api_key_field'),
-                  controller: _aiController,
-                  obscureText: _obscureAiKey,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    hintText: _selectedProvider == AiProviderType.gemini
-                        ? 'AIza...'
-                        : 'gsk_...',
-                    suffixIcon: IconButton(
-                      tooltip: _obscureAiKey
-                          ? 'Tampilkan AI API Key'
-                          : 'Sembunyikan AI API Key',
-                      icon: Icon(
-                        _obscureAiKey
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                      onPressed: () {
-                        setState(() => _obscureAiKey = !_obscureAiKey);
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    FilledButton(
-                      key: const Key('save_byok_button'),
-                      onPressed: _isSaving ? null : _saveConfig,
-                      child: Text(_isSaving ? 'Menyimpan...' : 'Simpan'),
-                    ),
-                    OutlinedButton.icon(
-                      key: const Key('test_connection_button'),
-                      onPressed: _runConnectionTest,
-                      icon: _isTesting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.wifi_tethering_rounded, size: 18),
-                      label: Text(_isTesting ? 'Batalkan' : 'Tes Koneksi'),
-                    ),
-                    if (storedConfig.hasYoutubeKey || storedConfig.hasAiKey)
-                      TextButton(
-                        onPressed: _isSaving || _isTesting
-                            ? null
-                            : _confirmClearKeys,
-                        child: Text(
-                          'Hapus Key',
-                          style: TextStyle(color: semantic.negative),
-                        ),
-                      ),
-                  ],
-                ),
-                if (_testResult != null) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  _ConnectionTestSummary(result: _testResult!),
-                ],
-                const SizedBox(height: AppSpacing.lg),
-                const Divider(),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'Cara membuat API Key gratis',
-                  style: theme.textTheme.labelMedium,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    _GuideLinkButton(
-                      label: 'YouTube Data API',
-                      onTap: () => _openExternalLink(AppLinks.youtubeApiGuide),
-                    ),
-                    _GuideLinkButton(
-                      label: 'Gemini (AI Studio)',
-                      onTap: () => _openExternalLink(AppLinks.geminiApiKey),
-                    ),
-                    _GuideLinkButton(
-                      label: 'Groq Console',
-                      onTap: () => _openExternalLink(AppLinks.groqApiKey),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+        // 2. BYOK Configuration (collapsible; auto-collapsed when active)
+        CollapsibleCard(
+          headerKey: const Key('byok_collapsible_header'),
+          leadingIcon: Icons.key_outlined,
+          title: 'Konfigurasi BYOK',
+          subtitle: storedConfig.isConfigured
+              ? '${storedConfig.aiProvider.label} · ${storedConfig.effectiveAiModel}'
+              : 'Tempel YouTube & AI API Key (tersimpan terenkripsi lokal).',
+          trailing: _ConnectionStatusPill(
+            isConfigured: storedConfig.isConfigured,
+            isLoading: byokAsync.isLoading,
           ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-
-        // 3. Appearance / Theme
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.cardPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Tampilan', style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Pilihan tema tersimpan otomatis di perangkat ini.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment<ThemeMode>(
-                        value: ThemeMode.system,
-                        label: Text('Sistem'),
-                      ),
-                      ButtonSegment<ThemeMode>(
-                        value: ThemeMode.light,
-                        label: Text('Light'),
-                      ),
-                      ButtonSegment<ThemeMode>(
-                        value: ThemeMode.dark,
-                        label: Text('Dark'),
-                      ),
-                    ],
-                    selected: {themeMode},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (selection) {
-                      ref
-                          .read(themeModeProvider.notifier)
-                          .setThemeMode(selection.first);
+          isExpanded: _isByokExpanded,
+          onChanged: (expanded) => setState(() => _isByokExpanded = expanded),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'API Key disimpan lokal secara terenkripsi dan tidak pernah dikirim ke server pihak ketiga.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'YouTube Data API Key',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('youtube_api_key_field'),
+                controller: _youtubeController,
+                obscureText: _obscureYoutubeKey,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  hintText: 'AIza...',
+                  suffixIcon: IconButton(
+                    tooltip: _obscureYoutubeKey
+                        ? 'Tampilkan YouTube API Key'
+                        : 'Sembunyikan YouTube API Key',
+                    icon: Icon(
+                      _obscureYoutubeKey
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () {
+                      setState(
+                        () => _obscureYoutubeKey = !_obscureYoutubeKey,
+                      );
                     },
                   ),
                 ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Provider AI',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<AiProviderType>(
+                key: const Key('ai_provider_dropdown'),
+                initialValue: _selectedProvider,
+                decoration: const InputDecoration(),
+                items: [
+                  for (final provider in AiProviderType.values)
+                    DropdownMenuItem<AiProviderType>(
+                      value: provider,
+                      child: Text(provider.label),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _selectedProvider = value;
+                    _selectedModel = AiModels.defaultFor(value);
+                    _testResult = null;
+                  });
+                },
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Model AI',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Builder(
+                builder: (context) {
+                  final modelOptions = AiModels.forProvider(_selectedProvider);
+                  final activeModelId = _resolveModelForProvider(
+                    _selectedProvider,
+                    _selectedModel,
+                  );
+                  final activeOption = modelOptions.firstWhere(
+                    (option) => option.id == activeModelId,
+                    orElse: () => modelOptions.first,
+                  );
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            key: const Key('ai_model_dropdown'),
+                            value: activeModelId,
+                            isExpanded: true,
+                            items: [
+                              for (final option in modelOptions)
+                                DropdownMenuItem<String>(
+                                  value: option.id,
+                                  child: Text(
+                                    option.label,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setState(() => _selectedModel = value);
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        activeOption.description,
+                        style: theme.textTheme.labelMedium,
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                '${_selectedProvider.label} API Key',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('ai_api_key_field'),
+                controller: _aiController,
+                obscureText: _obscureAiKey,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  hintText: _selectedProvider == AiProviderType.gemini
+                      ? 'AIza...'
+                      : 'gsk_...',
+                  suffixIcon: IconButton(
+                    tooltip: _obscureAiKey
+                        ? 'Tampilkan AI API Key'
+                        : 'Sembunyikan AI API Key',
+                    icon: Icon(
+                      _obscureAiKey
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () {
+                      setState(() => _obscureAiKey = !_obscureAiKey);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton(
+                    key: const Key('save_byok_button'),
+                    onPressed: _isSaving ? null : _saveConfig,
+                    child: Text(_isSaving ? 'Menyimpan...' : 'Simpan'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('test_connection_button'),
+                    onPressed: _runConnectionTest,
+                    icon: _isTesting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.wifi_tethering_rounded, size: 18),
+                    label: Text(_isTesting ? 'Batalkan' : 'Tes Koneksi'),
+                  ),
+                  if (storedConfig.hasYoutubeKey || storedConfig.hasAiKey)
+                    TextButton(
+                      onPressed:
+                          _isSaving || _isTesting ? null : _confirmClearKeys,
+                      child: Text(
+                        'Hapus Key',
+                        style: TextStyle(color: semantic.negative),
+                      ),
+                    ),
+                ],
+              ),
+              if (_testResult != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                _ConnectionTestSummary(result: _testResult!),
               ],
-            ),
+              const SizedBox(height: AppSpacing.lg),
+              const Divider(),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Cara membuat API Key gratis',
+                style: theme.textTheme.labelMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  _GuideLinkButton(
+                    label: 'YouTube Data API',
+                    onTap: () => _openExternalLink(AppLinks.youtubeApiGuide),
+                  ),
+                  _GuideLinkButton(
+                    label: 'Gemini (AI Studio)',
+                    onTap: () => _openExternalLink(AppLinks.geminiApiKey),
+                  ),
+                  _GuideLinkButton(
+                    label: 'Groq Console',
+                    onTap: () => _openExternalLink(AppLinks.groqApiKey),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
 
-        // 4. Platform & Data
-        Card(
+        // 3. Appearance / Theme & Text Scale (collapsible; collapsed by default)
+        CollapsibleCard(
+          headerKey: const Key('appearance_collapsible_header'),
+          leadingIcon: Icons.palette_outlined,
+          title: 'Tampilan',
+          subtitle:
+              'Tema: $themeModeLabel · Teks ${(textScale * 100).round()}%',
+          initiallyExpanded: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pilihan tema dan ukuran teks tersimpan otomatis di perangkat ini.',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<ThemeMode>(
+                  segments: const [
+                    ButtonSegment<ThemeMode>(
+                      value: ThemeMode.system,
+                      label: Text('Sistem'),
+                    ),
+                    ButtonSegment<ThemeMode>(
+                      value: ThemeMode.light,
+                      label: Text('Light'),
+                    ),
+                    ButtonSegment<ThemeMode>(
+                      value: ThemeMode.dark,
+                      label: Text('Dark'),
+                    ),
+                  ],
+                  selected: {themeMode},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (selection) {
+                    ref
+                        .read(themeModeProvider.notifier)
+                        .setThemeMode(selection.first);
+                  },
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              const Divider(),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Ukuran Teks',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: semantic.surfaceMuted,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${(textScale * 100).round()}%',
+                      key: const Key('text_scale_percent_label'),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  if ((textScale - PreferencesService.defaultTextScale).abs() >
+                      0.001) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    TextButton(
+                      key: const Key('text_scale_reset_button'),
+                      onPressed: textScaleNotifier.reset,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
+                      child: const Text('Reset'),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  _TextScaleStepButton(
+                    key: const Key('text_scale_decrease_button'),
+                    label: 'A-',
+                    tooltip: 'Perkecil ukuran teks',
+                    enabled: textScale > PreferencesService.minTextScale,
+                    onTap: textScaleNotifier.zoomOut,
+                  ),
+                  Expanded(
+                    child: Slider(
+                      key: const Key('text_scale_slider'),
+                      value: textScale,
+                      min: PreferencesService.minTextScale,
+                      max: PreferencesService.maxTextScale,
+                      divisions: 9,
+                      label: '${(textScale * 100).round()}%',
+                      onChanged: textScaleNotifier.setScale,
+                    ),
+                  ),
+                  _TextScaleStepButton(
+                    key: const Key('text_scale_increase_button'),
+                    label: 'A+',
+                    tooltip: 'Perbesar ukuran teks',
+                    enabled: textScale < PreferencesService.maxTextScale,
+                    onTap: textScaleNotifier.zoomIn,
+                  ),
+                ],
+              ),
+              Text(
+                'Rentang aman 85%–130%. Pintasan desktop: Ctrl + / - / 0 atau Ctrl + Scroll.',
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+
+        // 4. Platform & Data (collapsible; collapsed by default)
+        CollapsibleCard(
+          headerKey: const Key('platform_data_collapsible_header'),
+          leadingIcon: Icons.storage_outlined,
+          title: 'Platform & Data',
+          subtitle: 'YouTube · Panduan awal & hapus riwayat lokal.',
+          initiallyExpanded: false,
           child: Column(
             children: [
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.cardPadding,
-                  vertical: AppSpacing.xs,
-                ),
+                contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.ondemand_video_outlined),
                 title: const Text('Platform aktif: YouTube'),
                 subtitle: const Text(
                   'Arsitektur adapter siap ekspansi ke platform lain.',
                 ),
               ),
-              const Divider(
-                indent: AppSpacing.cardPadding,
-                endIndent: AppSpacing.cardPadding,
-              ),
+              const Divider(),
               ListTile(
                 key: const Key('replay_onboarding_tile'),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.cardPadding,
-                  vertical: AppSpacing.xs,
-                ),
+                contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.slideshow_outlined),
                 title: const Text('Buka ulang panduan awal'),
                 subtitle: const Text('Lihat kembali 3 slide pengenalan Comenly.'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _replayOnboarding,
               ),
-              const Divider(
-                indent: AppSpacing.cardPadding,
-                endIndent: AppSpacing.cardPadding,
-              ),
+              const Divider(),
               ListTile(
                 key: const Key('clear_history_tile'),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.cardPadding,
-                  vertical: AppSpacing.xs,
-                ),
+                contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   Icons.delete_outline_rounded,
                   color: semantic.negative,
@@ -622,6 +703,77 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onTap: _confirmClearHistory,
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+
+        // 5. About / App Version
+        Card(
+          key: const Key('about_app_card'),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.cardPadding),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const ComenlyLogo(size: 38),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Comenly',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          appVersionAsync.when(
+                            loading: () => const SizedBox.shrink(),
+                            error: (_, _) => const SizedBox.shrink(),
+                            data: (info) {
+                              if (info.displayVersion.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: semantic.surfaceMuted,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  info.displayVersion,
+                                  key: const Key('app_version_text'),
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Perangkum komentar YouTube dengan sentimen 2 lapisan.',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -663,7 +815,14 @@ class _ConnectionStatusPill extends StatelessWidget {
             decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text(label, style: Theme.of(context).textTheme.labelMedium),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
         ],
       ),
     );
@@ -752,6 +911,54 @@ class _GuideLinkButton extends StatelessWidget {
       ),
       icon: const Icon(Icons.open_in_new_rounded, size: 15),
       label: Text(label),
+    );
+  }
+}
+
+class _TextScaleStepButton extends StatelessWidget {
+  const _TextScaleStepButton({
+    super.key,
+    required this.label,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.semanticColors;
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: semantic.surfaceMuted,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            width: 40,
+            height: 36,
+            child: Center(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 13,
+                  color: enabled
+                      ? theme.colorScheme.onSurface
+                      : semantic.textSecondary.withValues(alpha: 0.45),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

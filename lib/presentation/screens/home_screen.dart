@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
+import '../../core/utils/relative_time_formatter.dart';
 import '../../data/models/byok_config.dart';
 import '../../data/models/summary_result.dart';
 import '../../domain/services/summarizer_orchestrator.dart';
@@ -12,12 +13,15 @@ import '../layout/navigation_provider.dart';
 import '../providers/app_settings_providers.dart';
 import '../providers/summarizer_provider.dart';
 import '../widgets/calm_error_card.dart';
+import '../widgets/delete_summary_dialog.dart';
+import '../widgets/history_skeleton_list.dart';
 import '../widgets/loading_progress_card.dart';
 import '../widgets/soft_gate_dialog.dart';
 import 'result_screen.dart';
 
 /// Main dashboard screen for pasting YouTube URLs, selecting comment limits,
 /// running 4-stage summarization with cancel support, and viewing recent items.
+/// Adapts between a 1-column mobile stack and a 2-column desktop dashboard.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -108,164 +112,182 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final byokAsync = ref.watch(byokConfigProvider);
     final config = byokAsync.value ?? const ByokConfig();
     final summaryState = ref.watch(summarizerProvider);
-    final recentSummaries = ref.watch(recentSummariesProvider);
+    final recentSummariesAsync = ref.watch(recentSummariesProvider);
+    final totalHistoryCount = recentSummariesAsync.value?.length ?? 0;
 
-    final recentPreview = recentSummaries.take(5).toList();
-
-    return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.desktopPadding),
-      children: [
-        const SizedBox(height: AppSpacing.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: InkWell(
-            onTap: _openSettings,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    final statusPill = InkWell(
+      onTap: _openSettings,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: semantic.subtleDivider),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
               decoration: BoxDecoration(
-                color: semantic.surfaceMuted,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: byokAsync.isLoading
-                          ? semantic.neutral
-                          : (config.isConfigured
-                              ? semantic.positive
-                              : semantic.warning),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Flexible(
-                    child: Text(
-                      byokAsync.isLoading
-                          ? 'Memeriksa key...'
-                          : (config.isConfigured
-                              ? 'BYOK aktif (${config.aiProvider.label})'
-                              : 'Belum ada key · Atur di Setelan'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium,
-                    ),
-                  ),
-                ],
+                color: byokAsync.isLoading
+                    ? semantic.neutral
+                    : (config.isConfigured
+                        ? semantic.positive
+                        : semantic.warning),
+                shape: BoxShape.circle,
               ),
             ),
-          ),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(
+                byokAsync.isLoading
+                    ? 'Memeriksa key...'
+                    : (config.isConfigured
+                        ? 'BYOK aktif (${config.aiProvider.label})'
+                        : 'Belum ada key · Atur di Setelan'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.lg),
-        Text(
-          'Rangkum komentar\nYouTube',
-          style: theme.textTheme.headlineMedium,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Tempel link video untuk lihat inti diskusi dan analisis sentimen 2 lapisan.',
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: AppSpacing.sectionGap),
+      ),
+    );
 
-        if (summaryState.isLoading)
-          LoadingProgressCard(
-            progress: summaryState.progress ??
-                SummarizationProgress.fromStage(
-                  SummarizationStage.fetchingMetadata,
-                ),
-            onCancel: () => ref.read(summarizerProvider.notifier).cancel(),
-          )
-        else
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.cardPadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    key: const Key('youtube_url_field'),
-                    controller: _urlController,
-                    keyboardType: TextInputType.url,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _startSummarize(),
-                    onChanged: (_) =>
-                        ref.read(summarizerProvider.notifier).clearError(),
-                    decoration: InputDecoration(
-                      hintText: 'Paste link YouTube...',
-                      suffixIcon: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_urlController.text.isNotEmpty)
-                            IconButton(
-                              tooltip: 'Hapus link',
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              onPressed: () {
-                                _urlController.clear();
-                                ref
-                                    .read(summarizerProvider.notifier)
-                                    .clearError();
-                              },
-                            ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: TextButton(
-                              key: const Key('paste_url_button'),
-                              onPressed: _pasteFromClipboard,
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
+    final promptArea = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: summaryState.isLoading
+              ? LoadingProgressCard(
+                  key: const ValueKey('home_loading_card'),
+                  progress: summaryState.progress ??
+                      SummarizationProgress.fromStage(
+                        SummarizationStage.fetchingMetadata,
+                      ),
+                  onCancel: () =>
+                      ref.read(summarizerProvider.notifier).cancel(),
+                )
+              : Card(
+                  key: const ValueKey('home_input_card'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          key: const Key('youtube_url_field'),
+                          controller: _urlController,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _startSummarize(),
+                          onChanged: (_) => ref
+                              .read(summarizerProvider.notifier)
+                              .clearError(),
+                          decoration: InputDecoration(
+                            hintText: 'Paste link YouTube...',
+                            suffixIcon: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_urlController.text.isNotEmpty)
+                                  IconButton(
+                                    tooltip: 'Hapus link',
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                    ),
+                                    onPressed: () {
+                                      _urlController.clear();
+                                      ref
+                                          .read(summarizerProvider.notifier)
+                                          .clearError();
+                                    },
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: TextButton.icon(
+                                    key: const Key('paste_url_button'),
+                                    onPressed: _pasteFromClipboard,
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.content_paste_rounded,
+                                      size: 15,
+                                    ),
+                                    label: const Text('Paste'),
+                                  ),
                                 ),
-                              ),
-                              child: const Text('Paste'),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    'Batas komentar teratas',
-                    style: theme.textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<int>(
-                      key: const Key('comment_limit_selector'),
-                      segments: const [
-                        ButtonSegment<int>(value: 100, label: Text('100')),
-                        ButtonSegment<int>(value: 200, label: Text('200')),
-                        ButtonSegment<int>(value: 300, label: Text('300')),
-                      ],
-                      selected: {_commentLimit},
-                      showSelectedIcon: false,
-                      onSelectionChanged: (selection) {
-                        setState(() => _commentLimit = selection.first);
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      key: const Key('home_summarize_button'),
-                      onPressed: _startSummarize,
-                      child: const Text('Rangkum'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        const Divider(),
+                        const SizedBox(height: AppSpacing.md),
+                        LayoutBuilder(
+                          builder: (context, promptConstraints) {
+                            final limitSelector = _CommentLimitPillSelector(
+                              key: const Key('comment_limit_selector'),
+                              selectedLimit: _commentLimit,
+                              onChanged: (value) {
+                                setState(() => _commentLimit = value);
+                              },
+                            );
 
+                            final summarizeButton = FilledButton.icon(
+                              key: const Key('home_summarize_button'),
+                              onPressed: _startSummarize,
+                              icon: const Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 17,
+                              ),
+                              label: const Text('Rangkum'),
+                            );
+
+                            // Model 2: 1 crisp row with pill selector expanding next to Rangkum.
+                            if (promptConstraints.maxWidth >= 420) {
+                              return Row(
+                                children: [
+                                  Expanded(child: limitSelector),
+                                  const SizedBox(width: AppSpacing.md),
+                                  summarizeButton,
+                                ],
+                              );
+                            }
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Batas komentar teratas',
+                                  style: theme.textTheme.labelMedium,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                limitSelector,
+                                const SizedBox(height: AppSpacing.md),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: summarizeButton,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
         if (!summaryState.isLoading && summaryState.error != null) ...[
           const SizedBox(height: AppSpacing.lg),
           CalmErrorCard(
@@ -278,71 +300,327 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onDismiss: () => ref.read(summarizerProvider.notifier).clearError(),
           ),
         ],
+      ],
+    );
 
-        const SizedBox(height: AppSpacing.sectionGap),
-        Row(
+    final quickInfoSection = Row(
+      children: [
+        Expanded(
+          child: _QuickInfoCard(
+            label: 'Model AI Aktif',
+            value: config.isConfigured
+                ? config.effectiveAiModel
+                : 'Belum diatur',
+            onTap: _openSettings,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: _QuickInfoCard(
+            label: 'Total Riwayat Lokal',
+            value: totalHistoryCount == 0
+                ? 'Belum ada data'
+                : '$totalHistoryCount Video',
+            onTap: _openHistory,
+          ),
+        ),
+      ],
+    );
+
+    final historyCard = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Riwayat terakhir', style: theme.textTheme.titleMedium),
-            const Spacer(),
-            TextButton(
-              onPressed: _openHistory,
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
-              child: const Text('Semua'),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Riwayat terakhir',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _openHistory,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text('Semua'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            recentSummariesAsync.when(
+              loading: () => const HistorySkeletonList(itemCount: 3),
+              error: (_, _) => const SizedBox.shrink(),
+              data: (allItems) {
+                final recentPreview = allItems.take(5).toList();
+                if (recentPreview.isEmpty) {
+                  return Column(
+                    children: [
+                      const Divider(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.sectionGap,
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.forum_outlined,
+                              size: 28,
+                              color: semantic.textSecondary,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              'Belum ada riwayat rangkuman',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Tempel link YouTube di atas untuk mulai merangkum.',
+                              style: theme.textTheme.bodyMedium,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    for (var i = 0; i < recentPreview.length; i++) ...[
+                      if (i > 0) const Divider(),
+                      _RecentSummaryTile(
+                        result: recentPreview[i],
+                        onTap: () => _openResult(recentPreview[i]),
+                        onDelete: () => confirmAndDeleteSummary(
+                          context,
+                          ref,
+                          recentPreview[i],
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        if (recentPreview.isEmpty)
-          Column(
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWideHeader = constraints.maxWidth >= 680;
+
+        return ListView(
+          padding: const EdgeInsets.only(bottom: AppSpacing.desktopPadding),
+          children: [
+            const SizedBox(height: AppSpacing.sm),
+            if (isWideHeader)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Rangkum komentar YouTube',
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Tempel link video untuk lihat inti diskusi dan analisis sentimen 2 lapisan.',
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.lg),
+                  statusPill,
+                ],
+              )
+            else ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: statusPill,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Rangkum komentar YouTube',
+                style: theme.textTheme.headlineMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Tempel link video untuk lihat inti diskusi dan analisis sentimen 2 lapisan.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sectionGap),
+            promptArea,
+            const SizedBox(height: AppSpacing.lg),
+            quickInfoSection,
+            const SizedBox(height: AppSpacing.sectionGap),
+            historyCard,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Soft pill-track selector where the active comment limit expands to show
+/// e.g. "200 komen" inside an elevated crisp surface pill.
+class _CommentLimitPillSelector extends StatelessWidget {
+  const _CommentLimitPillSelector({
+    super.key,
+    required this.selectedLimit,
+    required this.onChanged,
+  });
+
+  final int selectedLimit;
+  final ValueChanged<int> onChanged;
+
+  static const _limits = [100, 200, 300];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.semanticColors;
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: semantic.surfaceMuted,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          for (final limit in _limits)
+            Expanded(
+              child: _PillOption(
+                label: limit == selectedLimit ? '$limit komen' : '$limit',
+                isSelected: limit == selectedLimit,
+                onTap: () => onChanged(limit),
+                surfaceColor: theme.colorScheme.surface,
+                borderColor: semantic.subtleDivider,
+                activeTextColor: theme.colorScheme.onSurface,
+                inactiveTextColor: semantic.textSecondary,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PillOption extends StatelessWidget {
+  const _PillOption({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+    required this.surfaceColor,
+    required this.borderColor,
+    required this.activeTextColor,
+    required this.inactiveTextColor,
+  });
+
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final Color surfaceColor;
+  final Color borderColor;
+  final Color activeTextColor;
+  final Color inactiveTextColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: isSelected ? surfaceColor : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isSelected ? borderColor : Colors.transparent,
+              width: 1,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+              color: isSelected ? activeTextColor : inactiveTextColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickInfoCard extends StatelessWidget {
+  const _QuickInfoCard({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: 14,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Divider(),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppSpacing.sectionGap,
-                ),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.forum_outlined,
-                      size: 28,
-                      color: semantic.textSecondary,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Belum ada rangkuman di sesi ini',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Tempel link YouTube di atas untuk mulai merangkum.',
-                      style: theme.textTheme.bodyMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+              Text(label, style: theme.textTheme.labelMedium),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
-              const Divider(),
-            ],
-          )
-        else
-          Column(
-            children: [
-              const Divider(),
-              for (final item in recentPreview) ...[
-                _RecentSummaryTile(
-                  result: item,
-                  onTap: () => _openResult(item),
-                ),
-                const Divider(),
-              ],
             ],
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -351,10 +629,12 @@ class _RecentSummaryTile extends StatelessWidget {
   const _RecentSummaryTile({
     required this.result,
     required this.onTap,
+    required this.onDelete,
   });
 
   final SummaryResult result;
   final VoidCallback onTap;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -377,6 +657,7 @@ class _RecentSummaryTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           vertical: AppSpacing.md,
@@ -404,7 +685,7 @@ class _RecentSummaryTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${result.analyzedCommentCount} komen · $dominant $dominantPercent% · ${result.provider.label}',
+                    '${result.analyzedCommentCount} komen · $dominant $dominantPercent% · ${RelativeTimeFormatter.format(result.createdAt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium?.copyWith(
@@ -414,10 +695,15 @@ class _RecentSummaryTile extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: semantic.textSecondary,
+            IconButton(
+              key: Key('home_delete_history_${result.videoMetadata.videoId}'),
+              tooltip: 'Hapus riwayat',
+              onPressed: onDelete,
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 20,
+                color: semantic.textSecondary,
+              ),
             ),
           ],
         ),

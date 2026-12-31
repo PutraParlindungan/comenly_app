@@ -1,6 +1,8 @@
 import 'package:comenly/core/theme/theme_mode_provider.dart';
+import 'package:comenly/data/local/history_database.dart';
 import 'package:comenly/data/models/byok_config.dart';
 import 'package:comenly/main.dart';
+import 'package:comenly/presentation/providers/summarizer_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +28,10 @@ Future<SharedPreferences> _pumpAppWithSize(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        historyRepositoryProvider.overrideWithValue(InMemoryHistoryRepository()),
+      ],
       child: const ComenlyApp(),
     ),
   );
@@ -36,10 +41,13 @@ Future<SharedPreferences> _pumpAppWithSize(
 
 void main() {
   group('Phase 1 — Responsive Shell & Theme', () {
-    testWidgets('uses AppBar layout on mobile width (<600px)', (tester) async {
+    testWidgets('uses AppBar and bottom NavigationBar on mobile width (<600px)', (
+      tester,
+    ) async {
       await _pumpAppWithSize(tester, const Size(420, 800));
 
       expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.text('Comenly'), findsOneWidget);
     });
@@ -60,7 +68,7 @@ void main() {
 
         expect(find.byType(NavigationRail), findsNothing);
         expect(find.byType(AppBar), findsNothing);
-        expect(find.text('Rangkum komentar\nYouTube'), findsOneWidget);
+        expect(find.text('Rangkum komentar YouTube'), findsOneWidget);
 
         await tester.tap(find.text('Riwayat'));
         await tester.pumpAndSettle();
@@ -94,11 +102,18 @@ void main() {
         await tester.tap(find.text('Setelan'));
         await tester.pumpAndSettle();
 
+        final appearanceHeader = find.byKey(
+          const Key('appearance_collapsible_header'),
+        );
         await tester.scrollUntilVisible(
-          find.text('Light'),
+          appearanceHeader,
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(appearanceHeader);
+        await tester.tap(appearanceHeader);
+        await tester.pumpAndSettle();
+
         await tester.ensureVisible(find.text('Light'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Light'));
@@ -110,6 +125,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(app().themeMode, ThemeMode.dark);
         expect(prefs.getString('theme_mode'), 'dark');
+
+        // Verify dark theme keeps strictly neutral charcoal canvas with Sky Coastal accent.
+        final darkTheme = app().darkTheme!;
+        expect(darkTheme.scaffoldBackgroundColor, const Color(0xFF0F0F0F));
+        expect(darkTheme.colorScheme.surface, const Color(0xFF181818));
+        expect(darkTheme.colorScheme.primary, const Color(0xFF38BDF8));
       },
     );
   });
@@ -145,7 +166,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(prefs.getBool('has_completed_onboarding'), isTrue);
-        expect(find.text('Rangkum komentar\nYouTube'), findsOneWidget);
+        expect(find.text('Rangkum komentar YouTube'), findsOneWidget);
       },
     );
 
@@ -217,7 +238,12 @@ void main() {
         await tester.tap(find.text('Setelan'));
         await tester.pumpAndSettle();
 
-        // Direct mode segment exists and is disabled.
+        // Expand Connection Mode card and verify Direct mode segment is disabled.
+        await tester.tap(
+          find.byKey(const Key('connection_mode_collapsible_header')),
+        );
+        await tester.pumpAndSettle();
+
         final directSegment = tester
             .widget<SegmentedButton<ConnectionMode>>(
               find.byType(SegmentedButton<ConnectionMode>),
@@ -248,11 +274,26 @@ void main() {
 
         expect(find.text('BYOK aktif'), findsOneWidget);
 
-        // Replay onboarding from Settings.
+        // Expand Platform & Data card, then replay onboarding from Settings.
+        final platformHeader = find.byKey(
+          const Key('platform_data_collapsible_header'),
+        );
+        await tester.scrollUntilVisible(
+          platformHeader,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(platformHeader);
+        await tester.tap(platformHeader);
+        await tester.pumpAndSettle();
+
         await tester.scrollUntilVisible(
           find.byKey(const Key('replay_onboarding_tile')),
           250,
           scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('replay_onboarding_tile')),
         );
         await tester.tap(find.byKey(const Key('replay_onboarding_tile')));
         await tester.pumpAndSettle();
@@ -269,7 +310,11 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             key: UniqueKey(),
-            overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              historyRepositoryProvider
+                  .overrideWithValue(InMemoryHistoryRepository()),
+            ],
             child: const ComenlyApp(),
           ),
         );

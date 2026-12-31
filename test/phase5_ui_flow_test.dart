@@ -4,6 +4,7 @@ import 'package:comenly/core/errors/app_exception.dart';
 import 'package:comenly/core/theme/theme_mode_provider.dart';
 import 'package:comenly/data/adapters/comment_source_adapter.dart';
 import 'package:comenly/data/llm/llm_provider.dart';
+import 'package:comenly/data/local/history_database.dart';
 import 'package:comenly/data/models/byok_config.dart';
 import 'package:comenly/data/models/comment_item.dart';
 import 'package:comenly/data/models/summary_result.dart';
@@ -147,6 +148,7 @@ Future<void> _pumpConfiguredApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        historyRepositoryProvider.overrideWithValue(InMemoryHistoryRepository()),
         if (orchestratorFactory != null)
           summarizerOrchestratorFactoryProvider
               .overrideWithValue(orchestratorFactory),
@@ -165,6 +167,14 @@ void main() {
       await _pumpConfiguredApp(tester, size: const Size(1100, 900));
 
       await tester.tap(find.text('Setelan'));
+      await tester.pumpAndSettle();
+
+      // BYOK starts collapsed when keys are already configured, with status pill visible.
+      expect(find.text('BYOK aktif'), findsOneWidget);
+      expect(find.byKey(const Key('ai_provider_dropdown')), findsNothing);
+
+      // Expand BYOK card.
+      await tester.tap(find.byKey(const Key('byok_collapsible_header')));
       await tester.pumpAndSettle();
 
       // Switch provider Gemini -> Groq; model dropdown updates automatically.
@@ -283,10 +293,10 @@ void main() {
         expect(copiedClipboardText, contains('Belajar Flutter di RAM 8GB'));
         expect(copiedClipboardText, contains('Positif 60%'));
 
-        // Navigate back to Home -> item appears in Riwayat terakhir.
+        // Navigate back to Home -> item appears in Riwayat terakhir (and desktop sidebar).
         await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(find.text('Belajar Flutter di RAM 8GB'), findsOneWidget);
+        expect(find.text('Belajar Flutter di RAM 8GB'), findsAtLeastNWidgets(1));
       },
     );
 
