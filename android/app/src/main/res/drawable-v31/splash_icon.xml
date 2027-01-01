@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Insets the 90.6%-fill launcher squircle so rounded corners stay well
+     inside Android 12+ SplashScreen's 66.7% circular mask (min inset 18.8%). -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher"
+    android:inset="22%" />
