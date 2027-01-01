@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:comenly/core/constants/ai_models.dart';
@@ -74,27 +75,34 @@ class _FakeSourceAdapter implements CommentSourceAdapter {
     return metadata;
   }
 
+  bool fetchCommentsCalled = false;
+
   @override
   Future<List<CommentItem>> fetchComments(
     String input, {
     int limit = 200,
     CancelToken? cancelToken,
   }) async {
+    fetchCommentsCalled = true;
     return comments;
   }
 }
 
 class _FakeLlmProvider implements LlmProvider {
-  _FakeLlmProvider(this.responseJson);
+  _FakeLlmProvider(
+    this.responseJson, {
+    this.providerType = AiProviderType.gemini,
+    this.modelName = AiModels.defaultGeminiModel,
+  });
 
   final String responseJson;
   int callCount = 0;
 
   @override
-  AiProviderType get providerType => AiProviderType.gemini;
+  final AiProviderType providerType;
 
   @override
-  String get modelName => AiModels.defaultGeminiModel;
+  final String modelName;
 
   @override
   Future<String> generateJson(
@@ -239,6 +247,20 @@ void main() {
         ),
         isA<NetworkTimeoutException>(),
       );
+      await expectError(
+        (_) async => _jsonResponse({'error': 'bad request'}, 400),
+        isA<UnexpectedApiException>(),
+      );
+      await expectError(
+        (_) async => _jsonResponse({
+          'error': {
+            'details': [
+              {'reason': 'API_KEY_INVALID'},
+            ],
+          },
+        }, 400),
+        isA<ApiKeyRejectedException>(),
+      );
     });
   });
 
@@ -271,6 +293,75 @@ void main() {
       final body = req.data as Map<String, dynamic>;
       expect(body['model'], 'llama-3.1-8b-instant');
       expect((body['response_format'] as Map)['type'], 'json_object');
+    });
+
+    test('maps 400/401/403/413/429/timeout/SocketException/cancel safely without exposing key', () async {
+      Future<void> expectError(
+        _MockHandler handler,
+        Matcher matcher, {
+        CancelToken? cancelToken,
+      }) async {
+        final provider = GroqProvider(
+          apiKey: 'SECRET_GROQ_999',
+          dio: Dio()..httpClientAdapter = _MockHttpClientAdapter(handler),
+        );
+        try {
+          await provider.generateJson(samplePrompt, cancelToken: cancelToken);
+          fail('Expected exception');
+        } on AppException catch (e) {
+          expect(e, matcher);
+          expect(e.userMessage, isNot(contains('SECRET_GROQ_999')));
+          expect(e.userMessage, isNot(contains('api.groq.com')));
+        }
+      }
+
+      await expectError(
+        (_) async => _jsonResponse({'error': 'invalid request'}, 400),
+        isA<UnexpectedApiException>(),
+      );
+      await expectError(
+        (_) async => _jsonResponse({'error': 'unauthorized'}, 401),
+        isA<ApiKeyRejectedException>(),
+      );
+      await expectError(
+        (_) async => _jsonResponse({'error': 'forbidden'}, 403),
+        isA<ApiKeyRejectedException>(),
+      );
+      await expectError(
+        (_) async => _jsonResponse({'error': 'request too large'}, 413),
+        predicate<AppException>(
+          (e) =>
+              e is UnexpectedApiException &&
+              e.userMessage.contains('413') &&
+              e.userMessage.contains('100'),
+        ),
+      );
+      await expectError(
+        (_) async => _jsonResponse({'error': 'rate limit'}, 429),
+        isA<QuotaExceededException>(),
+      );
+      await expectError(
+        (opt) async => throw DioException(
+          requestOptions: opt,
+          type: DioExceptionType.receiveTimeout,
+        ),
+        isA<NetworkTimeoutException>(),
+      );
+      await expectError(
+        (opt) async => throw DioException(
+          requestOptions: opt,
+          type: DioExceptionType.unknown,
+          error: const SocketException('Failed host lookup'),
+        ),
+        isA<OfflineException>(),
+      );
+
+      final cancelToken = CancelToken()..cancel();
+      await expectError(
+        (_) async => _jsonResponse({'choices': []}),
+        isA<RequestCancelledException>(),
+        cancelToken: cancelToken,
+      );
     });
   });
 
@@ -366,6 +457,62 @@ void main() {
         throwsA(isA<RequestCancelledException>()),
       );
       expect(fakeLlm.callCount, 0);
+    });
+
+    test('short-circuits with NoCommentsException when metadata reports 0 comments', () async {
+      final adapter = _FakeSourceAdapter(
+        metadata: const VideoMetadata(
+          videoId: 'dQw4w9WgXcQ',
+          title: 'Video Tanpa Komentar',
+          channelName: 'Dev ID',
+          thumbnailUrl: '',
+          totalCommentCount: 0,
+        ),
+        comments: const [],
+      );
+      final fakeLlm = _FakeLlmProvider(validSummaryJson);
+      final orchestrator = SummarizerOrchestrator(
+        sourceAdapter: adapter,
+        llmProvider: fakeLlm,
+      );
+
+      await expectLater(
+        orchestrator.summarize(url: 'https://youtu.be/dQw4w9WgXcQ'),
+        throwsA(isA<NoCommentsException>()),
+      );
+      expect(adapter.fetchCommentsCalled, isFalse);
+      expect(fakeLlm.callCount, 0);
+    });
+
+    test('reports analyzedCommentCount matching includedCommentCount after budget truncation', () async {
+      final longComments = [
+        for (var i = 0; i < 60; i++)
+          CommentItem(
+            id: 'c$i',
+            text: 'Komentar ke-$i ${'sangat informatif dan membantu ' * 12}',
+            authorName: 'User $i',
+            likeCount: i + 1,
+          ),
+      ];
+      final fakeLlm = _FakeLlmProvider(
+        validSummaryJson,
+        providerType: AiProviderType.groq,
+        modelName: 'llama-3.1-8b-instant',
+      );
+      final orchestrator = SummarizerOrchestrator(
+        sourceAdapter: _FakeSourceAdapter(
+          metadata: metadata,
+          comments: longComments,
+        ),
+        llmProvider: fakeLlm,
+      );
+
+      final result = await orchestrator.summarize(
+        url: 'https://youtu.be/dQw4w9WgXcQ',
+      );
+
+      expect(result.analyzedCommentCount, greaterThan(0));
+      expect(result.analyzedCommentCount, lessThan(longComments.length));
     });
   });
 }

@@ -213,6 +213,25 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
+    case WM_GETMINMAXINFO: {
+      auto* min_max_info = reinterpret_cast<MINMAXINFO*>(lparam);
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+      double scale_factor = (dpi == 0 ? 96 : dpi) / 96.0;
+      RECT min_client = {0, 0, Scale(360, scale_factor),
+                         Scale(560, scale_factor)};
+      DWORD style = static_cast<DWORD>(GetWindowLongPtr(hwnd, GWL_STYLE));
+      DWORD ex_style = static_cast<DWORD>(GetWindowLongPtr(hwnd, GWL_EXSTYLE));
+      if (AdjustWindowRectEx(&min_client, style, FALSE, ex_style)) {
+        min_max_info->ptMinTrackSize.x = min_client.right - min_client.left;
+        min_max_info->ptMinTrackSize.y = min_client.bottom - min_client.top;
+      } else {
+        min_max_info->ptMinTrackSize.x = Scale(360, scale_factor);
+        min_max_info->ptMinTrackSize.y = Scale(560, scale_factor);
+      }
+      return 0;
+    }
+
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
       return 0;

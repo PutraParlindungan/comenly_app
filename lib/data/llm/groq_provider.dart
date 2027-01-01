@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../core/constants/ai_models.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/errors/dio_error_mapper.dart';
 import '../../domain/services/prompt_builder.dart';
 import '../models/byok_config.dart';
 import 'llm_provider.dart';
@@ -27,6 +28,7 @@ class GroqProvider implements LlmProvider {
 
   static const String _chatCompletionsEndpoint =
       'https://api.groq.com/openai/v1/chat/completions';
+  static const Duration _requestTimeout = Duration(seconds: 30);
 
   final String _apiKey;
   final String _modelName;
@@ -66,6 +68,8 @@ class GroqProvider implements LlmProvider {
             'Authorization': 'Bearer $_apiKey',
             'Content-Type': 'application/json',
           },
+          sendTimeout: _requestTimeout,
+          receiveTimeout: _requestTimeout,
         ),
         cancelToken: cancelToken,
       );
@@ -99,34 +103,17 @@ class GroqProvider implements LlmProvider {
   }
 
   AppException _mapDioError(DioException error) {
-    if (error.type == DioExceptionType.cancel) {
-      return const RequestCancelledException();
-    }
-    if (error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.sendTimeout) {
-      return const NetworkTimeoutException(
-        'Koneksi ke Groq timeout. Periksa jaringan lalu coba lagi.',
-      );
-    }
-    if (error.type == DioExceptionType.connectionError) {
-      return const OfflineException();
-    }
-
     final statusCode = error.response?.statusCode;
-    if (statusCode == 429) {
-      return const QuotaExceededException(
-        'Kuota Groq habis atau batas permintaan tercapai (429).',
-      );
-    }
-    if (statusCode == 400 || statusCode == 401 || statusCode == 403) {
-      return ApiKeyRejectedException(
-        'API Key Groq ditolak atau model tidak tersedia ($statusCode).',
-      );
-    }
-
-    return const UnexpectedApiException(
-      'Gagal merangkum dengan Groq. Silakan coba lagi.',
+    return DioErrorMapper.map(
+      error,
+      serviceName: 'Groq',
+      timeoutMessage:
+          'Koneksi ke Groq timeout. Periksa jaringan lalu coba lagi.',
+      rateLimitMessage:
+          'Kuota Groq habis atau batas permintaan tercapai (429).',
+      authRejectedMessage:
+          'API Key Groq ditolak atau model tidak tersedia (${statusCode ?? 401}).',
+      fallbackMessage: 'Gagal merangkum dengan Groq. Silakan coba lagi.',
     );
   }
 }

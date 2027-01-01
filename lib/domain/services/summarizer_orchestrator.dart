@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../core/errors/app_exception.dart';
 import '../../data/adapters/comment_source_adapter.dart';
 import '../../data/llm/llm_provider.dart';
+import '../../data/models/byok_config.dart';
 import '../../data/models/summary_result.dart';
 import 'comment_preprocessor.dart';
 import 'prompt_builder.dart';
@@ -87,10 +88,18 @@ class SummarizerOrchestrator {
       url,
       cancelToken: cancelToken,
     );
+    // Avoid spending a comment-list API call when metadata already confirms 0 comments.
+    if (metadata.totalCommentCount == 0) {
+      throw const NoCommentsException();
+    }
 
     _throwIfCancelled(cancelToken);
     onProgress?.call(
-      SummarizationProgress.fromStage(SummarizationStage.fetchingComments),
+      SummarizationProgress(
+        stage: SummarizationStage.fetchingComments,
+        label: 'Mengunduh komentar ${sourceAdapter.platformName}...',
+        progress: SummarizationStage.fetchingComments.progress,
+      ),
     );
     final rawComments = await sourceAdapter.fetchComments(
       url,
@@ -116,6 +125,7 @@ class SummarizerOrchestrator {
     final prompt = promptBuilder.build(
       metadata: metadata,
       comments: preprocessed.comments,
+      maxCommentsChars: _resolveCommentCharBudget(),
     );
     final rawJson = await llmProvider.generateJson(
       prompt,
@@ -127,13 +137,27 @@ class SummarizerOrchestrator {
 
     return SummaryResult(
       videoMetadata: metadata,
-      analyzedCommentCount: preprocessed.comments.length,
+      analyzedCommentCount: prompt.includedCommentCount > 0
+          ? prompt.includedCommentCount
+          : preprocessed.comments.length,
       filteredSpamCount: preprocessed.filteredSpamCount,
       provider: llmProvider.providerType,
       modelName: llmProvider.modelName,
       createdAt: DateTime.now(),
       payload: payload,
     );
+  }
+
+  /// Keeps prompt sizes within tighter Groq free-tier TPM ceilings while
+  /// preserving the full 32k-char window for Gemini models.
+  int _resolveCommentCharBudget() {
+    if (llmProvider.providerType == AiProviderType.groq) {
+      if (llmProvider.modelName == 'llama-3.1-8b-instant') {
+        return 14000;
+      }
+      return 22000;
+    }
+    return 32000;
   }
 
   void _throwIfCancelled(CancelToken? cancelToken) {

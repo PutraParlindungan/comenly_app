@@ -6,10 +6,14 @@ class LlmPrompt {
   const LlmPrompt({
     required this.systemInstruction,
     required this.userContent,
+    this.includedCommentCount = 0,
   });
 
   final String systemInstruction;
   final String userContent;
+
+  /// Exact number of comments included within the prompt character budget.
+  final int includedCommentCount;
 }
 
 /// Builds prompt-injection-resistant prompts and the strict JSON schema for
@@ -24,6 +28,7 @@ class PromptBuilder {
     r'<\s*/?\s*(comments_data|video_context)\s*>',
     caseSensitive: false,
   );
+  static final RegExp _lineBreakRegex = RegExp(r'[\r\n]+');
 
   static const String _systemInstruction = '''
 Kamu adalah analis komentar media sosial profesional untuk aplikasi Comenly.
@@ -148,7 +153,10 @@ Kembalikan HANYA 1 objek JSON valid tanpa teks tambahan atau markdown, dengan st
     var includedCount = 0;
 
     for (final comment in comments) {
-      final safeText = _neutralizeDelimiters(comment.text);
+      // Flatten line breaks so an untrusted comment cannot forge extra `- [likes: ...]` entries.
+      final safeText = _neutralizeDelimiters(comment.text)
+          .replaceAll(_lineBreakRegex, ' ')
+          .trim();
       final line = '- [likes: ${comment.likeCount}] $safeText\n';
 
       if (commentsBuffer.length + line.length > maxCommentsChars &&
@@ -174,6 +182,7 @@ $_commentsCloseTag
     return LlmPrompt(
       systemInstruction: _systemInstruction,
       userContent: userContent.trim(),
+      includedCommentCount: includedCount,
     );
   }
 

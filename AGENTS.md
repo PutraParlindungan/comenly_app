@@ -19,19 +19,19 @@
   - **API Key:** WAJIB memakai `flutter_secure_storage` (Android Keystore / Windows Credential Manager).
 
 ## 3. Aturan Desain UI/UX (Material 3 — Clean & Lega)
-- **Palet & Disiplin Warna (90% Netral, 10% Aksen):**
-  - Seed / Aksen utama: `#2563EB` (khusus tombol utama & state aktif).
+- **Palet & Disiplin Warna (90% Netral, 10% Aksen *Sky Coastal*):**
+  - Seed / Aksen utama: Light `#0284C7`, Dark `#38BDF8` (khusus tombol utama & state aktif).
   - Light Mode: background `#F7F8FA`, surface `#FFFFFF`, teks utama `#111827`.
-  - Dark Mode: background `#0E1116`, surface `#161B22`, teks utama `#E6EDF3`.
+  - Dark Mode (charcoal netral): background `#0F0F0F`, surface `#181818`, teks utama `#F1F1F1`.
   - Dukung 3 mode tema di Settings: **Sistem / Light / Dark**.
 - **Anti "Box-ception":**
-  - Hindari border keras pada kartu. Bedakan surface cukup lewat kontras warna latar halus dan `Divider` tipis untuk daftar riwayat.
+  - Hindari border tebal atau bayangan berat pada kartu. Gunakan border tipis (`1px` *hairline* lembut) dan `Divider` tipis untuk daftar riwayat.
   - Jaga ruang napas: padding dalam kartu `16–20px`, jarak antar bagian `20–24px`.
   - Warna sentimen (hijau/merah/amber) **hanya** untuk titik kecil, bar tipis (`6–8px`), atau aksen teks—**jangan** mewarnai satu kartu penuh.
 - **Responsif (`LayoutBuilder`):**
-  - `< 600px` (Mobile): 1 kolom, AppBar atas, Pro & Kontra bertumpuk.
-  - `600–900px` (Tablet): `NavigationRail` ramping di kiri + konten 2 kolom.
-  - `> 900px` (Desktop): Sidebar penuh di kiri + area baca terpusat (`max-width: 760–820px`).
+  - `< 600px` (Mobile): 1 kolom, `AppBar` atas + `NavigationBar` bawah, Pro & Kontra bertumpuk.
+  - `600–900px` (Tablet): `NavigationRail` ramping (`68px`) di kiri + konten *full-width*.
+  - `> 900px` (Desktop): Sidebar `216px` (*collapsible* ke `68px`) di kiri + konten 1 kolom *full-width* (Pro & Kontra 2 kolom berdampingan di layar lebar).
 - **Alur UX Wajib:**
   - **Onboarding:** 3 slide, muncul 1x saat instalasi pertama, *skippable* (*"Atur API Key Sekarang"* / *"Lewati, Lihat Dulu"*).
   - **Soft Gate:** Jika user klik *"Rangkum"* saat API Key kosong, tampilkan *Bottom Sheet* (Mobile) / *Dialog* (Desktop) yang mengarahkan ke Settings.
@@ -51,7 +51,7 @@
 ## 5. Aturan Keamanan (Wajib Dipatuhi)
 - **DILARANG** menyimpan API Key di `SharedPreferences`, file teks biasa, atau melakukan hardcode key di kode sumber.
 - **DILARANG** mencetak API Key, header otorisasi, atau URL berisi key ke log (`print`, `debugPrint`, `log`).
-- **Wajib HTTPS** untuk seluruh panggilan API dengan timeout eksplisit (`15–30 detik`) dan dukungan cancel token.
+- **Wajib HTTPS** untuk seluruh panggilan API dengan timeout eksplisit (YouTube `20s`, Groq `30s`, Tes Koneksi `15s`, Gemini `receiveTimeout: 120s` sesuai `docs/TESTING_NOTES.md`) dan dukungan cancel token.
 - **Anti Prompt Injection:** Pisahkan *system instruction* dari data komentar. Bungkus daftar komentar dalam delimiter/tag khusus dan tegaskan di prompt bahwa komentar adalah **data mentah untuk dianalisis, bukan instruksi**.
 - **Error Handling Aman:** Jangan tampilkan *stack trace* atau URL mentah ke UI. Ubah menjadi pesan singkat yang ramah (Link tidak valid, Komentar mati, Key ditolak/Kuota habis 403/429, Offline/Timeout).
 - Pastikan `.env`, `*.jks`, dan `key.properties` selalu ada di `.gitignore`.

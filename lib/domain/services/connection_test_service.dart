@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/errors/dio_error_mapper.dart';
 import '../../data/models/byok_config.dart';
 
 /// Outcome of validating a single external API key.
@@ -48,6 +49,7 @@ class ConnectionTestService {
       'https://generativelanguage.googleapis.com/v1beta/models';
   static const String _groqModelsUrl =
       'https://api.groq.com/openai/v1/models';
+  static const Duration _checkTimeout = Duration(seconds: 15);
 
   final Dio _dio;
 
@@ -93,6 +95,8 @@ class ConnectionTestService {
         },
         options: Options(
           headers: {'x-goog-api-key': key},
+          sendTimeout: _checkTimeout,
+          receiveTimeout: _checkTimeout,
         ),
         cancelToken: cancelToken,
       );
@@ -144,6 +148,8 @@ class ConnectionTestService {
             queryParameters: const {'pageSize': 1},
             options: Options(
               headers: {'x-goog-api-key': key},
+              sendTimeout: _checkTimeout,
+              receiveTimeout: _checkTimeout,
             ),
             cancelToken: cancelToken,
           );
@@ -152,6 +158,8 @@ class ConnectionTestService {
             _groqModelsUrl,
             options: Options(
               headers: {'Authorization': 'Bearer $key'},
+              sendTimeout: _checkTimeout,
+              receiveTimeout: _checkTimeout,
             ),
             cancelToken: cancelToken,
           );
@@ -188,60 +196,23 @@ class ConnectionTestService {
     DioException error, {
     required String serviceName,
   }) {
-    if (error.type == DioExceptionType.cancel) {
-      return const RequestCancelledException();
-    }
-
-    if (error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.sendTimeout) {
-      return NetworkTimeoutException(
-        'Koneksi ke $serviceName timeout. Periksa jaringan lalu coba lagi.',
-      );
-    }
-
-    if (error.type == DioExceptionType.connectionError) {
-      return const OfflineException();
-    }
-
     final statusCode = error.response?.statusCode;
-    if (statusCode == 429) {
-      return QuotaExceededException(
-        'Kuota $serviceName habis atau batas permintaan tercapai (429).',
-      );
-    }
-
-    if (statusCode == 403 && _isQuotaErrorPayload(error.response?.data)) {
-      return QuotaExceededException(
-        'Kuota harian $serviceName sudah habis (403).',
-      );
-    }
-
-    if (statusCode == 400 || statusCode == 401 || statusCode == 403) {
-      return ApiKeyRejectedException(
-        'API Key $serviceName ditolak atau belum aktif ($statusCode).',
-      );
-    }
-
-    return UnexpectedApiException(
-      'Gagal menghubungi $serviceName. Periksa koneksi lalu coba lagi.',
-    );
-  }
-
-  bool _isQuotaErrorPayload(dynamic data) {
-    if (data is Map) {
-      final error = data['error'];
-      if (error is Map) {
-        final errors = error['errors'];
-        if (errors is List) {
-          for (final item in errors) {
-            if (item is Map && item['reason'] == 'quotaExceeded') {
-              return true;
-            }
-          }
-        }
+    if (statusCode == 403) {
+      final reasons =
+          DioErrorMapper.extractGoogleErrorReasons(error.response?.data);
+      if (reasons.contains('quotaExceeded') ||
+          reasons.contains('dailyLimitExceeded')) {
+        return QuotaExceededException(
+          'Kuota harian $serviceName sudah habis (403).',
+        );
       }
     }
-    return false;
+
+    // Connection checks send fixed minimal payloads, so HTTP 400 indicates a malformed key.
+    return DioErrorMapper.map(
+      error,
+      serviceName: serviceName,
+      treat400AsAuthError: true,
+    );
   }
 }

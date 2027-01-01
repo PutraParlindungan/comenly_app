@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -93,8 +94,22 @@ final secureStorageServiceProvider = Provider<SecureStorageService>((ref) {
   return SecureStorageService();
 });
 
+/// Shared HTTP client reused across adapters, LLM providers, and connection tests
+/// so sockets are pooled and cleanly closed when the ProviderScope is disposed.
+final dioProvider = Provider<Dio>((ref) {
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 20),
+      sendTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
+  ref.onDispose(() => dio.close());
+  return dio;
+});
+
 final connectionTestServiceProvider = Provider<ConnectionTestService>((ref) {
-  return ConnectionTestService();
+  return ConnectionTestService(dio: ref.watch(dioProvider));
 });
 
 class ByokConfigNotifier extends AsyncNotifier<ByokConfig> {

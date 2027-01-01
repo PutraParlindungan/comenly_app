@@ -96,7 +96,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final totalCount = historyAsync.value?.length ?? 0;
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.desktopPadding),
+      padding: AppSpacing.pagePadding(context),
       children: [
         const SizedBox(height: AppSpacing.sm),
         Text('Riwayat', style: theme.textTheme.headlineMedium),
@@ -363,11 +363,7 @@ class _HistoryItemRow extends StatelessWidget {
     final sentiment = result.sentiment;
     final dominant = sentiment.dominantLabel;
 
-    final dotColor = switch (dominant) {
-      'Positif' => semantic.positive,
-      'Negatif' => semantic.negative,
-      _ => semantic.neutral,
-    };
+    final dotColor = semantic.colorForPolarity(dominant);
 
     final dominantPercent = switch (dominant) {
       'Positif' => sentiment.positif,

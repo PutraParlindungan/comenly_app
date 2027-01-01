@@ -1,15 +1,18 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_breakpoints.dart';
 import '../../core/constants/app_spacing.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_semantic_colors.dart';
 import '../../core/utils/summary_copy_formatter.dart';
 import '../../data/models/summary_result.dart';
 import '../../domain/services/summarizer_orchestrator.dart';
 import '../layout/app_destination.dart';
 import '../layout/navigation_provider.dart';
+import '../providers/app_settings_providers.dart';
 import '../providers/summarizer_provider.dart';
 import '../widgets/calm_error_card.dart';
 import '../widgets/delete_summary_dialog.dart';
@@ -44,10 +47,23 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   late SummaryResult _result;
   ResultDetailTab _selectedTab = ResultDetailTab.proKontra;
 
+  // Isolated refresh state so HomeScreen errors/loading never leak into ResultScreen.
+  bool _isRefreshing = false;
+  SummarizationProgress? _refreshProgress;
+  AppException? _refreshError;
+  CancelToken? _refreshCancelToken;
+
   @override
   void initState() {
     super.initState();
     _result = widget.initialResult;
+  }
+
+  @override
+  void dispose() {
+    _refreshCancelToken?.cancel('Result screen closed');
+    _refreshCancelToken = null;
+    super.dispose();
   }
 
   Future<void> _copySummary() async {
@@ -61,23 +77,102 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
       );
   }
 
+  void _cancelRefresh() {
+    final token = _refreshCancelToken;
+    _refreshCancelToken = null;
+    token?.cancel('Cancelled by user');
+    if (mounted) {
+      setState(() {
+        _isRefreshing = false;
+        _refreshProgress = null;
+      });
+    }
+  }
+
   Future<void> _refreshSummary() async {
-    final videoId = _result.videoMetadata.videoId;
-    if (videoId.isEmpty) return;
+    final sourceUrl = _result.videoMetadata.effectiveSourceUrl;
+    if (sourceUrl.isEmpty || _isRefreshing) return;
+
+    final config = await ref.read(byokConfigProvider.future);
+    if (!mounted) return;
+    if (!config.isConfigured) {
+      setState(() {
+        _refreshError = const ApiKeyRejectedException(
+          'API Key belum lengkap. Atur YouTube & AI Key di Setelan.',
+        );
+      });
+      return;
+    }
 
     final lastLimit = ref.read(summarizerProvider).lastLimit;
-    final refreshed = await ref.read(summarizerProvider.notifier).summarize(
-          url: 'https://www.youtube.com/watch?v=$videoId',
-          commentLimit: lastLimit,
-        );
+    _refreshCancelToken?.cancel('Replaced by new refresh');
+    final cancelToken = CancelToken();
+    _refreshCancelToken = cancelToken;
 
-    if (refreshed != null && mounted) {
-      setState(() => _result = refreshed);
+    setState(() {
+      _isRefreshing = true;
+      _refreshError = null;
+      _refreshProgress = SummarizationProgress.fromStage(
+        SummarizationStage.fetchingMetadata,
+      );
+    });
+
+    try {
+      final orchestrator =
+          ref.read(summarizerOrchestratorFactoryProvider)(config);
+      final refreshed = await orchestrator.summarize(
+        url: sourceUrl,
+        commentLimit: lastLimit,
+        cancelToken: cancelToken,
+        onProgress: (progress) {
+          if (mounted && _refreshCancelToken == cancelToken) {
+            setState(() => _refreshProgress = progress);
+          }
+        },
+      );
+
+      if (!mounted || _refreshCancelToken != cancelToken) return;
+
+      await ref.read(recentSummariesProvider.notifier).addOrReplace(refreshed);
+      if (!mounted || _refreshCancelToken != cancelToken) return;
+
+      _refreshCancelToken = null;
+      setState(() {
+        _result = refreshed;
+        _isRefreshing = false;
+        _refreshProgress = null;
+      });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           const SnackBar(content: Text('Rangkuman diperbarui.')),
         );
+    } on RequestCancelledException {
+      if (mounted && _refreshCancelToken == cancelToken) {
+        _refreshCancelToken = null;
+        setState(() {
+          _isRefreshing = false;
+          _refreshProgress = null;
+        });
+      }
+    } on AppException catch (error) {
+      if (mounted && _refreshCancelToken == cancelToken) {
+        _refreshCancelToken = null;
+        setState(() {
+          _isRefreshing = false;
+          _refreshProgress = null;
+          _refreshError = error;
+        });
+      }
+    } catch (_) {
+      if (mounted && _refreshCancelToken == cancelToken) {
+        _refreshCancelToken = null;
+        setState(() {
+          _isRefreshing = false;
+          _refreshProgress = null;
+          _refreshError = const UnexpectedApiException();
+        });
+      }
     }
   }
 
@@ -97,11 +192,11 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final semantic = context.semanticColors;
-    final summaryState = ref.watch(summarizerProvider);
     final meta = _result.videoMetadata;
 
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isCompact = screenWidth < AppBreakpoints.mobileMaxWidth;
+    final useCompactTabLabels = screenWidth < 380;
     final horizontalPadding = isCompact
         ? AppSpacing.lg
         : (screenWidth <= AppBreakpoints.tabletMaxWidth
@@ -122,12 +217,16 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
                   color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                Text(
-                  'RINGKASAN & VIBE',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    letterSpacing: 0.6,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    'RINGKASAN & VIBE',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                      letterSpacing: 0.6,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -216,7 +315,13 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
               for (final tab in ResultDetailTab.values)
                 ButtonSegment<ResultDetailTab>(
                   value: tab,
-                  label: Text(tab.label),
+                  label: Text(
+                    useCompactTabLabels && tab == ResultDetailTab.proKontra
+                        ? 'Pro/Kontra'
+                        : tab.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
             ],
             selected: {_selectedTab},
@@ -269,16 +374,16 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
           IconButton(
             key: const Key('refresh_summary_button'),
             tooltip: 'Rangkum ulang video',
-            onPressed: summaryState.isLoading ? null : _refreshSummary,
+            onPressed: _isRefreshing ? null : _refreshSummary,
             icon: const Icon(Icons.refresh_rounded),
           ),
           IconButton(
             key: const Key('delete_summary_button'),
             tooltip: 'Hapus rangkuman',
-            onPressed: summaryState.isLoading ? null : _deleteSummary,
+            onPressed: _isRefreshing ? null : _deleteSummary,
             icon: Icon(
               Icons.delete_outline_rounded,
-              color: summaryState.isLoading ? null : semantic.textSecondary,
+              color: _isRefreshing ? null : semantic.textSecondary,
             ),
           ),
           const SizedBox(width: AppSpacing.xs),
@@ -294,24 +399,22 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
             AppSpacing.desktopPadding,
           ),
           children: [
-            if (summaryState.isLoading) ...[
+            if (_isRefreshing) ...[
               LoadingProgressCard(
-                progress: summaryState.progress ??
+                progress: _refreshProgress ??
                     SummarizationProgress.fromStage(
                       SummarizationStage.fetchingMetadata,
                     ),
-                onCancel: () =>
-                    ref.read(summarizerProvider.notifier).cancel(),
+                onCancel: _cancelRefresh,
               ),
               const SizedBox(height: AppSpacing.sectionGap),
             ],
-            if (!summaryState.isLoading && summaryState.error != null) ...[
+            if (!_isRefreshing && _refreshError != null) ...[
               CalmErrorCard(
-                error: summaryState.error!,
+                error: _refreshError!,
                 onOpenSettings: _openSettingsAndPop,
                 onRetry: _refreshSummary,
-                onDismiss: () =>
-                    ref.read(summarizerProvider.notifier).clearError(),
+                onDismiss: () => setState(() => _refreshError = null),
               ),
               const SizedBox(height: AppSpacing.sectionGap),
             ],
@@ -460,11 +563,15 @@ class _NuanceChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: semantic.textSecondary),
           const SizedBox(width: 6),
-          Text(
-            '$label $percent%',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Flexible(
+            child: Text(
+              '$label $percent%',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -690,11 +797,7 @@ class _HighlightsSection extends StatelessWidget {
           if (i > 0) const SizedBox(height: AppSpacing.md),
           _HighlightCard(
             item: highlights[i],
-            accentColor: switch (highlights[i].polaritas.toLowerCase()) {
-              'positif' => semantic.positive,
-              'negatif' => semantic.negative,
-              _ => semantic.neutral,
-            },
+            accentColor: semantic.colorForPolarity(highlights[i].polaritas),
           ),
         ],
       ],

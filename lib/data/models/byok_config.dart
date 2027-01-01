@@ -50,10 +50,16 @@ class ByokConfig {
   bool get hasAiKey => aiApiKey.trim().isNotEmpty;
   bool get isConfigured => hasYoutubeKey && hasAiKey;
 
-  /// Returns the selected model ID or falls back to the provider's default model.
+  /// Returns the selected model ID when still present in [AiModels],
+  /// otherwise falls back safely to the provider's default model.
   String get effectiveAiModel {
     final trimmed = aiModel.trim();
-    if (trimmed.isNotEmpty) return trimmed;
+    if (trimmed.isNotEmpty) {
+      final supported = AiModels.forProvider(aiProvider);
+      if (supported.any((option) => option.id == trimmed)) {
+        return trimmed;
+      }
+    }
     return AiModels.defaultFor(aiProvider);
   }
 

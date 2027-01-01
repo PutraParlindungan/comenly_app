@@ -295,6 +295,12 @@ void main() {
         await tester.ensureVisible(
           find.byKey(const Key('replay_onboarding_tile')),
         );
+        await tester.pumpAndSettle();
+        // Scroll slightly further so the bottom save SnackBar never covers the tile.
+        ScaffoldMessenger.of(
+          tester.element(find.byKey(const Key('replay_onboarding_tile'))),
+        ).hideCurrentSnackBar();
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('replay_onboarding_tile')));
         await tester.pumpAndSettle();
         expect(

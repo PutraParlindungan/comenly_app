@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/app_exception.dart';
-import '../../core/utils/youtube_url_validator.dart';
+import '../../data/adapters/comment_source_adapter.dart';
 import '../../data/adapters/youtube_adapter.dart';
 import '../../data/llm/gemini_provider.dart';
 import '../../data/llm/groq_provider.dart';
@@ -17,19 +17,30 @@ typedef SummarizerOrchestratorFactory = SummarizerOrchestrator Function(
   ByokConfig config,
 );
 
+/// Registered source adapters used to validate supported URLs via [CommentSourceAdapter.canHandle].
+/// Future platforms (e.g. Reddit, manual paste) register here without modifying notifier logic.
+final commentSourceAdaptersProvider =
+    Provider<List<CommentSourceAdapter>>((ref) {
+  final dio = ref.watch(dioProvider);
+  return [YouTubeAdapter(apiKey: '', dio: dio)];
+});
+
 /// Builds the live BYOK orchestrator; overridable in tests to inject fakes.
 final summarizerOrchestratorFactoryProvider =
     Provider<SummarizerOrchestratorFactory>((ref) {
+  final dio = ref.watch(dioProvider);
   return (ByokConfig config) {
-    final adapter = YouTubeAdapter(apiKey: config.youtubeApiKey);
+    final adapter = YouTubeAdapter(apiKey: config.youtubeApiKey, dio: dio);
     final LlmProvider llmProvider = switch (config.aiProvider) {
       AiProviderType.gemini => GeminiProvider(
           apiKey: config.aiApiKey,
           model: config.effectiveAiModel,
+          dio: dio,
         ),
       AiProviderType.groq => GroqProvider(
           apiKey: config.aiApiKey,
           model: config.effectiveAiModel,
+          dio: dio,
         ),
     };
     return SummarizerOrchestrator(
@@ -73,12 +84,13 @@ class SummarizerNotifier extends Notifier<SummarizerState> {
   }) async {
     final trimmedUrl = url.trim();
 
-    // Validate URL immediately before entering loading state.
-    try {
-      YoutubeUrlValidator.extractVideoId(trimmedUrl);
-    } on AppException catch (error) {
+    // Validate URL via registered source adapters before entering loading state.
+    final isSupportedUrl = ref
+        .read(commentSourceAdaptersProvider)
+        .any((adapter) => adapter.canHandle(trimmedUrl));
+    if (!isSupportedUrl) {
       state = SummarizerState(
-        error: error,
+        error: const InvalidUrlException(),
         lastUrl: trimmedUrl,
         lastLimit: commentLimit,
       );

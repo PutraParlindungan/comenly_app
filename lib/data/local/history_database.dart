@@ -82,42 +82,62 @@ class HistoryDatabase implements HistoryRepository {
   final DatabaseFactory? factory;
   final String? databasePath;
   Database? _database;
+  Future<Database>? _openingFuture;
 
-  Future<Database> _open() async {
+  Future<Database> _open() {
     final existing = _database;
     if (existing != null && existing.isOpen) {
-      return existing;
+      return Future.value(existing);
     }
 
-    final activeFactory = factory ?? sqflite.databaseFactory;
-    final dbPath = databasePath ??
-        p.join(await activeFactory.getDatabasesPath(), _databaseFileName);
+    // Deduplicate concurrent open calls so startup/reload cannot race SQLite.
+    final inFlight = _openingFuture;
+    if (inFlight != null) {
+      return inFlight;
+    }
 
-    final db = await activeFactory.openDatabase(
-      dbPath,
-      options: OpenDatabaseOptions(
-        version: _databaseVersion,
-        onCreate: (db, version) async {
-          await db.execute('''
-            CREATE TABLE $_tableName (
-              video_id TEXT PRIMARY KEY,
-              title TEXT NOT NULL,
-              channel_name TEXT NOT NULL,
-              dominant_sentiment TEXT NOT NULL,
-              created_at INTEGER NOT NULL,
-              result_json TEXT NOT NULL
-            )
-          ''');
-          await db.execute('''
-            CREATE INDEX idx_summaries_created_at
-            ON $_tableName (created_at DESC)
-          ''');
-        },
-      ),
-    );
+    final future = _openInternal();
+    _openingFuture = future;
+    return future;
+  }
 
-    _database = db;
-    return db;
+  Future<Database> _openInternal() async {
+    try {
+      final activeFactory = factory ?? sqflite.databaseFactory;
+      final dbPath = databasePath ??
+          p.join(await activeFactory.getDatabasesPath(), _databaseFileName);
+
+      final db = await activeFactory.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: _databaseVersion,
+          onCreate: (db, version) async {
+            await db.execute('''
+              CREATE TABLE $_tableName (
+                video_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                channel_name TEXT NOT NULL,
+                dominant_sentiment TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                result_json TEXT NOT NULL
+              )
+            ''');
+            await db.execute('''
+              CREATE INDEX idx_summaries_created_at
+              ON $_tableName (created_at DESC)
+            ''');
+          },
+          onUpgrade: (db, oldVersion, newVersion) async {
+            // Reserved for future schema migrations (e.g. multi-platform columns).
+          },
+        ),
+      );
+
+      _database = db;
+      return db;
+    } finally {
+      _openingFuture = null;
+    }
   }
 
   @override
@@ -139,8 +159,8 @@ class HistoryDatabase implements HistoryRepository {
             SummaryResult.fromJson(Map<String, dynamic>.from(decoded)),
           );
         }
-      } on FormatException {
-        // Skip malformed rows instead of breaking the whole history screen.
+      } catch (_) {
+        // Skip malformed or schema-corrupted rows instead of breaking the whole history screen.
       }
     }
     return List.unmodifiable(results);
@@ -181,6 +201,16 @@ class HistoryDatabase implements HistoryRepository {
 
   @override
   Future<void> close() async {
+    final pending = _openingFuture;
+    _openingFuture = null;
+    if (pending != null) {
+      try {
+        await pending;
+      } catch (_) {
+        // Ignore open error during shutdown.
+      }
+    }
+
     final db = _database;
     _database = null;
     if (db != null && db.isOpen) {

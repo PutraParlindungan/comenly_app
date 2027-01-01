@@ -54,8 +54,6 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
     final destination = ref.watch(navigationProvider);
     final notifier = ref.read(navigationProvider.notifier);
     final onReload = ref.read(appReloadProvider);
-    final recentItems =
-        ref.watch(recentSummariesProvider).value?.take(3).toList() ?? const [];
 
     final pages = IndexedStack(
       key: _contentKey,
@@ -91,7 +89,6 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
           onToggleCollapse: _toggleSidebar,
           onSelect: notifier.select,
           onReload: onReload,
-          recentItems: recentItems,
           onOpenResult: _openSidebarResult,
           child: pages,
         );
@@ -155,10 +152,7 @@ class _MobileShell extends StatelessWidget {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: child,
-        ),
+        child: child,
       ),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
@@ -236,13 +230,7 @@ class _TabletShell extends StatelessWidget {
               ),
             ),
             const VerticalDivider(width: 1),
-            Expanded(
-              child: _CenteredContent(
-                horizontalPadding: AppSpacing.sectionGap,
-                verticalPadding: AppSpacing.sectionGap,
-                child: child,
-              ),
-            ),
+            Expanded(child: child),
           ],
         ),
       ),
@@ -257,7 +245,6 @@ class _DesktopShell extends StatelessWidget {
     required this.onToggleCollapse,
     required this.onSelect,
     required this.onReload,
-    required this.recentItems,
     required this.onOpenResult,
     required this.child,
   });
@@ -267,7 +254,6 @@ class _DesktopShell extends StatelessWidget {
   final VoidCallback onToggleCollapse;
   final ValueChanged<AppDestination> onSelect;
   final VoidCallback onReload;
-  final List<SummaryResult> recentItems;
   final ValueChanged<SummaryResult> onOpenResult;
   final Widget child;
 
@@ -376,37 +362,13 @@ class _DesktopShell extends StatelessWidget {
                             ),
                           const SizedBox(height: AppSpacing.xs),
                         ],
-                        if (!compact && recentItems.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          const Divider(),
-                          const SizedBox(height: AppSpacing.md),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                            ),
-                            child: Text(
-                              'TERAKHIR',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
+                        if (!compact)
                           Expanded(
-                            child: ListView(
-                              padding: EdgeInsets.zero,
-                              children: [
-                                for (final item in recentItems)
-                                  _SidebarRecentItem(
-                                    result: item,
-                                    onTap: () => onOpenResult(item),
-                                  ),
-                              ],
+                            child: _DesktopRecentSection(
+                              onOpenResult: onOpenResult,
                             ),
-                          ),
-                        ] else
+                          )
+                        else
                           const Spacer(),
                         const Divider(),
                         const SizedBox(height: AppSpacing.xs),
@@ -432,16 +394,59 @@ class _DesktopShell extends StatelessWidget {
               ),
             ),
             const VerticalDivider(width: 1),
-            Expanded(
-              child: _CenteredContent(
-                horizontalPadding: AppSpacing.desktopPadding,
-                verticalPadding: AppSpacing.desktopPadding,
-                child: child,
-              ),
-            ),
+            Expanded(child: child),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DesktopRecentSection extends ConsumerWidget {
+  const _DesktopRecentSection({required this.onOpenResult});
+
+  final ValueChanged<SummaryResult> onOpenResult;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recentItems =
+        ref.watch(recentSummariesProvider).value?.take(3).toList() ?? const [];
+    if (recentItems.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpacing.md),
+        const Divider(),
+        const SizedBox(height: AppSpacing.md),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: Text(
+            'TERAKHIR',
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              for (final item in recentItems)
+                _SidebarRecentItem(
+                  result: item,
+                  onTap: () => onOpenResult(item),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -459,12 +464,7 @@ class _SidebarRecentItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final semantic = context.semanticColors;
-    final dominant = result.sentiment.dominantLabel;
-    final dotColor = switch (dominant) {
-      'Positif' => semantic.positive,
-      'Negatif' => semantic.negative,
-      _ => semantic.neutral,
-    };
+    final dotColor = semantic.colorForPolarity(result.sentiment.dominantLabel);
 
     return Material(
       color: Colors.transparent,
@@ -736,31 +736,6 @@ class _CollapsedBrandToggleState extends State<_CollapsedBrandToggle> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _CenteredContent extends StatelessWidget {
-  const _CenteredContent({
-    required this.horizontalPadding,
-    required this.verticalPadding,
-    required this.child,
-  });
-
-  final double horizontalPadding;
-  final double verticalPadding;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.expand(
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: horizontalPadding,
-          vertical: verticalPadding,
-        ),
-        child: child,
       ),
     );
   }

@@ -9,10 +9,13 @@ import 'package:comenly/data/models/byok_config.dart';
 import 'package:comenly/data/models/comment_item.dart';
 import 'package:comenly/data/models/summary_result.dart';
 import 'package:comenly/data/models/video_metadata.dart';
+import 'package:comenly/domain/services/connection_test_service.dart';
 import 'package:comenly/domain/services/prompt_builder.dart';
 import 'package:comenly/domain/services/summarizer_orchestrator.dart';
 import 'package:comenly/main.dart';
+import 'package:comenly/presentation/providers/app_settings_providers.dart';
 import 'package:comenly/presentation/providers/summarizer_provider.dart';
+import 'package:comenly/presentation/screens/settings_screen.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -125,10 +128,26 @@ SummaryResult _sampleResult({String title = 'Belajar Flutter di RAM 8GB'}) {
   );
 }
 
+class _FakeConnectionTestService extends ConnectionTestService {
+  _FakeConnectionTestService(this.result);
+
+  final ConnectionTestResult result;
+
+  @override
+  Future<ConnectionTestResult> testAll(
+    ByokConfig config, {
+    CancelToken? cancelToken,
+  }) async {
+    return result;
+  }
+}
+
 Future<void> _pumpConfiguredApp(
   WidgetTester tester, {
   required Size size,
   SummarizerOrchestratorFactory? orchestratorFactory,
+  InMemoryHistoryRepository? historyRepo,
+  ConnectionTestService? connectionTestService,
 }) async {
   SharedPreferences.setMockInitialValues({'has_completed_onboarding': true});
   FlutterSecureStorage.setMockInitialValues({
@@ -148,10 +167,14 @@ Future<void> _pumpConfiguredApp(
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
-        historyRepositoryProvider.overrideWithValue(InMemoryHistoryRepository()),
+        historyRepositoryProvider
+            .overrideWithValue(historyRepo ?? InMemoryHistoryRepository()),
         if (orchestratorFactory != null)
           summarizerOrchestratorFactoryProvider
               .overrideWithValue(orchestratorFactory),
+        if (connectionTestService != null)
+          connectionTestServiceProvider
+              .overrideWithValue(connectionTestService),
       ],
       child: const ComenlyApp(),
     ),
@@ -381,5 +404,169 @@ void main() {
       expect(find.text('Kuota API habis'), findsOneWidget);
       expect(find.byKey(const Key('error_open_settings_button')), findsOneWidget);
     });
+
+    testWidgets(
+      'isolates Home errors from ResultScreen and refreshes ResultScreen locally using sourceUrl',
+      (tester) async {
+        final historyRepo = InMemoryHistoryRepository([
+          _sampleResult(title: 'Video Tersimpan Lama'),
+        ]);
+        String? refreshedUrl;
+        var shouldFailRefresh = false;
+
+        await _pumpConfiguredApp(
+          tester,
+          size: const Size(1100, 900),
+          historyRepo: historyRepo,
+          orchestratorFactory: (_) => _FakeOrchestrator(
+            onSummarize: ({
+              required url,
+              required commentLimit,
+              cancelToken,
+              onProgress,
+            }) async {
+              refreshedUrl = url;
+              if (shouldFailRefresh) {
+                throw const OfflineException();
+              }
+              return _sampleResult(title: 'Video Tersimpan Diperbarui');
+            },
+          ),
+        );
+
+        // Trigger an invalid-URL error on Home.
+        await tester.enterText(
+          find.byKey(const Key('youtube_url_field')),
+          'https://example.com/bad-url',
+        );
+        await tester.tap(find.byKey(const Key('home_summarize_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Link YouTube tidak valid'), findsOneWidget);
+
+        // Open saved history item -> Home error must NOT leak into ResultScreen.
+        await tester.tap(find.byKey(const Key('sidebar_recent_dQw4w9WgXcQ')));
+        await tester.pumpAndSettle();
+        expect(find.text('Hasil Rangkuman'), findsOneWidget);
+        expect(find.text('Link YouTube tidak valid'), findsNothing);
+
+        // Refresh succeeds and updates result locally.
+        await tester.tap(find.byKey(const Key('refresh_summary_button')));
+        await tester.pumpAndSettle();
+        expect(refreshedUrl, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+        expect(find.text('Video Tersimpan Diperbarui'), findsOneWidget);
+
+        // Failing refresh shows calm error locally without leaking back to Home.
+        shouldFailRefresh = true;
+        await tester.tap(find.byKey(const Key('refresh_summary_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Perangkat sedang offline'), findsOneWidget);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Perangkat sedang offline'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Paste Clipboard button populates URL field and handles empty clipboard cleanly',
+      (tester) async {
+        String? clipboardText = '';
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.getData') {
+            return <String, dynamic>{'text': clipboardText};
+          }
+          return null;
+        });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null);
+        });
+
+        await _pumpConfiguredApp(tester, size: const Size(1100, 800));
+
+        // Empty clipboard shows friendly SnackBar.
+        await tester.tap(find.byKey(const Key('paste_url_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Clipboard masih kosong.'), findsOneWidget);
+
+        // Non-empty clipboard populates URL field.
+        clipboardText = 'https://youtu.be/dQw4w9WgXcQ';
+        await tester.tap(find.byKey(const Key('paste_url_button')));
+        await tester.pumpAndSettle();
+        final field = tester.widget<TextField>(
+          find.byKey(const Key('youtube_url_field')),
+        );
+        expect(field.controller?.text, 'https://youtu.be/dQw4w9WgXcQ');
+      },
+    );
+
+    testWidgets(
+      'SettingsScreen runs Tes Koneksi and clears stored API keys after confirmation',
+      (tester) async {
+        await _pumpConfiguredApp(
+          tester,
+          size: const Size(1100, 900),
+          connectionTestService: _FakeConnectionTestService(
+            const ConnectionTestResult(
+              youtube: ServiceCheckResult(
+                serviceName: 'YouTube',
+                isValid: true,
+                message: 'Koneksi YouTube valid.',
+              ),
+              ai: ServiceCheckResult(
+                serviceName: 'Gemini',
+                isValid: false,
+                message: 'API Key Gemini ditolak atau belum aktif (401).',
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Setelan'));
+        await tester.pumpAndSettle();
+
+        // Expand BYOK card.
+        await tester.tap(find.byKey(const Key('byok_collapsible_header')));
+        await tester.pumpAndSettle();
+
+        final settingsScroll = find
+            .descendant(
+              of: find.byType(SettingsScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+
+        final testBtn = find.byKey(const Key('test_connection_button'));
+        await tester.scrollUntilVisible(
+          testBtn,
+          200,
+          scrollable: settingsScroll,
+        );
+        await tester.ensureVisible(testBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(testBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Koneksi YouTube valid.'), findsOneWidget);
+        expect(
+          find.text('API Key Gemini ditolak atau belum aktif (401).'),
+          findsOneWidget,
+        );
+
+        // Clear all stored keys via confirmation dialog.
+        await tester.ensureVisible(find.text('Hapus Key'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Hapus Key'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Hapus'));
+        await tester.pumpAndSettle();
+
+        const storage = FlutterSecureStorage();
+        expect(await storage.read(key: 'youtube_api_key'), isNull);
+        expect(await storage.read(key: 'ai_api_key'), isNull);
+        expect(find.text('Belum ada key'), findsOneWidget);
+      },
+    );
   });
 }

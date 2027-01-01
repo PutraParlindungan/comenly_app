@@ -20,8 +20,8 @@ import '../widgets/soft_gate_dialog.dart';
 import 'result_screen.dart';
 
 /// Main dashboard screen for pasting YouTube URLs, selecting comment limits,
-/// running 4-stage summarization with cancel support, and viewing recent items.
-/// Adapts between a 1-column mobile stack and a 2-column desktop dashboard.
+/// running 4-stage summarization with cancel support, and viewing recent items
+/// in a responsive full-width single-column layout.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -34,20 +34,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _commentLimit = 200;
 
   @override
-  void initState() {
-    super.initState();
-    _urlController.addListener(_onUrlChanged);
-  }
-
-  @override
   void dispose() {
-    _urlController.removeListener(_onUrlChanged);
     _urlController.dispose();
     super.dispose();
-  }
-
-  void _onUrlChanged() {
-    if (mounted) setState(() {});
   }
 
   void _openSettings() {
@@ -78,7 +67,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _startSummarize({String? overrideUrl, int? overrideLimit}) async {
-    final config = ref.read(byokConfigProvider).value ?? const ByokConfig();
+    final config = await ref.read(byokConfigProvider.future);
+    if (!mounted) return;
     if (!config.isConfigured) {
       await showSoftGate(context, onOpenSettings: _openSettings);
       return;
@@ -180,56 +170,75 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextField(
-                          key: const Key('youtube_url_field'),
-                          controller: _urlController,
-                          keyboardType: TextInputType.url,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _startSummarize(),
-                          onChanged: (_) => ref
-                              .read(summarizerProvider.notifier)
-                              .clearError(),
-                          decoration: InputDecoration(
-                            hintText: 'Paste link YouTube...',
-                            suffixIcon: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_urlController.text.isNotEmpty)
-                                  IconButton(
-                                    tooltip: 'Hapus link',
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () {
-                                      _urlController.clear();
-                                      ref
-                                          .read(summarizerProvider.notifier)
-                                          .clearError();
-                                    },
-                                  ),
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: TextButton.icon(
-                                    key: const Key('paste_url_button'),
-                                    onPressed: _pasteFromClipboard,
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.content_paste_rounded,
-                                      size: 15,
-                                    ),
-                                    label: const Text('Paste'),
-                                  ),
+                        LayoutBuilder(
+                          builder: (context, fieldConstraints) {
+                            final isNarrowField =
+                                fieldConstraints.maxWidth < 380;
+                            return TextField(
+                              key: const Key('youtube_url_field'),
+                              controller: _urlController,
+                              keyboardType: TextInputType.url,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) => _startSummarize(),
+                              onChanged: (_) => ref
+                                  .read(summarizerProvider.notifier)
+                                  .clearError(),
+                              decoration: InputDecoration(
+                                hintText: isNarrowField
+                                    ? 'Link YouTube...'
+                                    : 'Paste link YouTube...',
+                                suffixIcon:
+                                    ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: _urlController,
+                                  builder: (context, value, _) {
+                                    return Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (value.text.isNotEmpty)
+                                          IconButton(
+                                            tooltip: 'Hapus link',
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                            ),
+                                            onPressed: () {
+                                              _urlController.clear();
+                                              ref
+                                                  .read(
+                                                    summarizerProvider.notifier,
+                                                  )
+                                                  .clearError();
+                                            },
+                                          ),
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(right: 6),
+                                          child: TextButton.icon(
+                                            key: const Key('paste_url_button'),
+                                            onPressed: _pasteFromClipboard,
+                                            style: TextButton.styleFrom(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 6,
+                                              ),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.content_paste_rounded,
+                                              size: 15,
+                                            ),
+                                            label: const Text('Paste'),
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
-                              ],
-                            ),
-                          ),
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: AppSpacing.md),
                         const Divider(),
@@ -303,28 +312,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ],
     );
 
-    final quickInfoSection = Row(
-      children: [
-        Expanded(
-          child: _QuickInfoCard(
-            label: 'Model AI Aktif',
-            value: config.isConfigured
-                ? config.effectiveAiModel
-                : 'Belum diatur',
-            onTap: _openSettings,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: _QuickInfoCard(
-            label: 'Total Riwayat Lokal',
-            value: totalHistoryCount == 0
-                ? 'Belum ada data'
-                : '$totalHistoryCount Video',
-            onTap: _openHistory,
-          ),
-        ),
-      ],
+    final quickInfoSection = LayoutBuilder(
+      builder: (context, infoConstraints) {
+        final modelCard = _QuickInfoCard(
+          label: 'Model AI Aktif',
+          value: config.isConfigured
+              ? config.effectiveAiModel
+              : 'Belum diatur',
+          onTap: _openSettings,
+        );
+        final historyCountCard = _QuickInfoCard(
+          label: 'Total Riwayat Lokal',
+          value: totalHistoryCount == 0
+              ? 'Belum ada data'
+              : '$totalHistoryCount Video',
+          onTap: _openHistory,
+        );
+
+        if (infoConstraints.maxWidth >= 520) {
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: modelCard),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: historyCountCard),
+              ],
+            ),
+          );
+        }
+
+        return Column(
+          children: [
+            SizedBox(width: double.infinity, child: modelCard),
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(width: double.infinity, child: historyCountCard),
+          ],
+        );
+      },
     );
 
     final historyCard = Card(
@@ -422,7 +447,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         final isWideHeader = constraints.maxWidth >= 680;
 
         return ListView(
-          padding: const EdgeInsets.only(bottom: AppSpacing.desktopPadding),
+          padding: AppSpacing.pagePadding(context),
           children: [
             const SizedBox(height: AppSpacing.sm),
             if (isWideHeader)
@@ -507,6 +532,7 @@ class _CommentLimitPillSelector extends StatelessWidget {
         children: [
           for (final limit in _limits)
             Expanded(
+              flex: limit == selectedLimit ? 3 : 2,
               child: _PillOption(
                 label: limit == selectedLimit ? '$limit komen' : '$limit',
                 isSelected: limit == selectedLimit,
@@ -553,7 +579,7 @@ class _PillOption extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected ? surfaceColor : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
@@ -643,11 +669,7 @@ class _RecentSummaryTile extends StatelessWidget {
     final sentiment = result.sentiment;
     final dominant = sentiment.dominantLabel;
 
-    final dotColor = switch (dominant) {
-      'Positif' => semantic.positive,
-      'Negatif' => semantic.negative,
-      _ => semantic.neutral,
-    };
+    final dotColor = semantic.colorForPolarity(dominant);
 
     final dominantPercent = switch (dominant) {
       'Positif' => sentiment.positif,

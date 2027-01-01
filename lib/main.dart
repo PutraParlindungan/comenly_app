@@ -76,6 +76,7 @@ class ComenlyApp extends ConsumerWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: themeMode,
+      scrollBehavior: const _CtrlZoomAwareScrollBehavior(),
       builder: (context, child) {
         final mediaQuery = MediaQuery.of(context);
         // Multiply system text scale with in-app zoom, clamped safely to avoid layout overflow.
@@ -91,11 +92,18 @@ class ComenlyApp extends ConsumerWidget {
             onPointerSignal: (event) {
               if (event is PointerScrollEvent &&
                   HardwareKeyboard.instance.isControlPressed) {
-                if (event.scrollDelta.dy < 0) {
-                  textScaleNotifier.zoomIn();
-                } else if (event.scrollDelta.dy > 0) {
-                  textScaleNotifier.zoomOut();
-                }
+                GestureBinding.instance.pointerSignalResolver.register(
+                  event,
+                  (resolvedEvent) {
+                    if (resolvedEvent is PointerScrollEvent) {
+                      if (resolvedEvent.scrollDelta.dy < 0) {
+                        textScaleNotifier.zoomIn();
+                      } else if (resolvedEvent.scrollDelta.dy > 0) {
+                        textScaleNotifier.zoomOut();
+                      }
+                    }
+                  },
+                );
               }
             },
             child: CallbackShortcuts(
@@ -138,5 +146,35 @@ class ComenlyApp extends ConsumerWidget {
           ? const ResponsiveShell()
           : const OnboardingScreen(),
     );
+  }
+}
+
+/// Prevents scrollables from scrolling while Ctrl is held so Ctrl + Scroll
+/// exclusively zooms text via the root pointer signal listener.
+class _CtrlZoomAwareScrollBehavior extends MaterialScrollBehavior {
+  const _CtrlZoomAwareScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return _CtrlZoomAwareScrollPhysics(
+      parent: super.getScrollPhysics(context),
+    );
+  }
+}
+
+class _CtrlZoomAwareScrollPhysics extends ScrollPhysics {
+  const _CtrlZoomAwareScrollPhysics({super.parent});
+
+  @override
+  _CtrlZoomAwareScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _CtrlZoomAwareScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) {
+    if (HardwareKeyboard.instance.isControlPressed) {
+      return false;
+    }
+    return super.shouldAcceptUserOffset(position);
   }
 }

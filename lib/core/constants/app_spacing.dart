@@ -1,3 +1,7 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'app_breakpoints.dart';
+
 /// Spacing and radius tokens keeping generous breathing room across screens.
 abstract final class AppSpacing {
   static const double xs = 4.0;
@@ -11,4 +15,27 @@ abstract final class AppSpacing {
   static const double cardRadius = 18.0;
   static const double controlRadius = 12.0;
   static const double sentimentBarHeight = 7.0;
+
+  /// Responsive padding applied inside each screen's scrollable view so desktop
+  /// scrollbars stay flush against the right edge of the window.
+  static EdgeInsets pagePadding(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width < AppBreakpoints.mobileMaxWidth) {
+      return const EdgeInsets.fromLTRB(lg, 0, lg, desktopPadding);
+    }
+    if (width <= AppBreakpoints.tabletMaxWidth) {
+      return const EdgeInsets.fromLTRB(
+        sectionGap,
+        sectionGap,
+        sectionGap,
+        desktopPadding,
+      );
+    }
+    return const EdgeInsets.fromLTRB(
+      desktopPadding,
+      desktopPadding,
+      desktopPadding,
+      desktopPadding,
+    );
+  }
 }

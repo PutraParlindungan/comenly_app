@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/ai_models.dart';
 import '../../core/constants/app_links.dart';
@@ -15,6 +15,7 @@ import '../providers/app_settings_providers.dart';
 import '../providers/summarizer_provider.dart';
 import '../widgets/collapsible_card.dart';
 import '../widgets/comenly_logo.dart';
+import '../widgets/external_link_launcher.dart';
 import 'onboarding_screen.dart';
 
 /// Full Settings screen covering BYOK credentials, future Direct Mode slot,
@@ -43,6 +44,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   ConnectionTestResult? _testResult;
 
   @override
+  void initState() {
+    super.initState();
+    final initial = ref.read(byokConfigProvider).value;
+    if (initial != null) {
+      _applyHydration(initial);
+    }
+    ref.listenManual<AsyncValue<ByokConfig>>(
+      byokConfigProvider,
+      (_, next) {
+        final data = next.value;
+        if (data != null && !_didHydrate && mounted) {
+          setState(() => _applyHydration(data));
+        }
+      },
+    );
+  }
+
+  @override
   void dispose() {
     _activeCancelToken?.cancel('Settings screen closed');
     _youtubeController.dispose();
@@ -50,7 +69,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.dispose();
   }
 
-  void _hydrateFromConfig(ByokConfig config) {
+  void _applyHydration(ByokConfig config) {
     if (_didHydrate) return;
     _didHydrate = true;
     _youtubeController.text = config.youtubeApiKey;
@@ -88,6 +107,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(byokConfigProvider.notifier).save(_buildDraftConfig());
       if (!mounted) return;
       _showSnackBar('Konfigurasi API Key tersimpan aman di perangkat ini.');
+    } on PlatformException {
+      if (!mounted) return;
+      _showSnackBar(
+        'Gagal menyimpan API Key ke penyimpanan aman perangkat. Coba lagi.',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showSnackBar('Terjadi kendala saat menyimpan konfigurasi API Key.');
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -148,7 +175,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     if (confirmed != true || !mounted) return;
 
-    await ref.read(byokConfigProvider.notifier).clear();
+    try {
+      await ref.read(byokConfigProvider.notifier).clear();
+    } on PlatformException {
+      if (!mounted) return;
+      _showSnackBar(
+        'Gagal menghapus API Key dari penyimpanan aman perangkat. Coba lagi.',
+      );
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      _showSnackBar('Terjadi kendala saat menghapus API Key.');
+      return;
+    }
     if (!mounted) return;
 
     setState(() {
@@ -188,22 +227,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _showSnackBar('Semua riwayat lokal telah dihapus.');
   }
 
-  Future<void> _openExternalLink(Uri url) async {
-    try {
-      final launched = await launchUrl(
-        url,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched && mounted) {
-        _showSnackBar('Tidak dapat membuka browser untuk tautan panduan.');
-      }
-    } catch (_) {
-      if (mounted) {
-        _showSnackBar('Tidak dapat membuka browser untuk tautan panduan.');
-      }
-    }
-  }
-
   void _replayOnboarding() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -228,7 +251,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final appVersionAsync = ref.watch(appVersionProvider);
     final byokAsync = ref.watch(byokConfigProvider);
 
-    byokAsync.whenData(_hydrateFromConfig);
     final storedConfig = byokAsync.value ?? const ByokConfig();
     final themeModeLabel = switch (themeMode) {
       ThemeMode.light => 'Light',
@@ -237,7 +259,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     };
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.desktopPadding),
+      padding: AppSpacing.pagePadding(context),
       children: [
         const SizedBox(height: AppSpacing.sm),
         Text('Setelan', style: theme.textTheme.headlineMedium),
@@ -350,25 +372,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 style: theme.textTheme.labelLarge,
               ),
               const SizedBox(height: AppSpacing.sm),
-              DropdownButtonFormField<AiProviderType>(
-                key: const Key('ai_provider_dropdown'),
-                initialValue: _selectedProvider,
-                decoration: const InputDecoration(),
-                items: [
-                  for (final provider in AiProviderType.values)
-                    DropdownMenuItem<AiProviderType>(
-                      value: provider,
-                      child: Text(provider.label),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() {
-                    _selectedProvider = value;
-                    _selectedModel = AiModels.defaultFor(value);
-                    _testResult = null;
-                  });
-                },
+              InputDecorator(
+                decoration: const InputDecoration(
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 2,
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<AiProviderType>(
+                    key: const Key('ai_provider_dropdown'),
+                    value: _selectedProvider,
+                    isExpanded: true,
+                    items: [
+                      for (final provider in AiProviderType.values)
+                        DropdownMenuItem<AiProviderType>(
+                          value: provider,
+                          child: Text(provider.label),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _selectedProvider = value;
+                        _selectedModel = AiModels.defaultFor(value);
+                        _testResult = null;
+                      });
+                    },
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpacing.lg),
               Text(
@@ -395,7 +427,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         decoration: const InputDecoration(
                           contentPadding: EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 4,
+                            vertical: 2,
                           ),
                         ),
                         child: DropdownButtonHideUnderline(
@@ -512,15 +544,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   _GuideLinkButton(
                     label: 'YouTube Data API',
-                    onTap: () => _openExternalLink(AppLinks.youtubeApiGuide),
+                    onTap: () =>
+                        openExternalLink(context, AppLinks.youtubeApiGuide),
                   ),
                   _GuideLinkButton(
                     label: 'Gemini (AI Studio)',
-                    onTap: () => _openExternalLink(AppLinks.geminiApiKey),
+                    onTap: () =>
+                        openExternalLink(context, AppLinks.geminiApiKey),
                   ),
                   _GuideLinkButton(
                     label: 'Groq Console',
-                    onTap: () => _openExternalLink(AppLinks.groqApiKey),
+                    onTap: () => openExternalLink(context, AppLinks.groqApiKey),
                   ),
                 ],
               ),

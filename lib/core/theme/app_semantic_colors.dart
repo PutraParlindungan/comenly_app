@@ -22,6 +22,15 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color textSecondary;
   final Color subtleDivider;
 
+  /// Maps polarity labels ('Positif', 'Negatif', 'Netral') to semantic accent tokens.
+  Color colorForPolarity(String polarity) {
+    return switch (polarity.trim().toLowerCase()) {
+      'positif' => positive,
+      'negatif' => negative,
+      _ => neutral,
+    };
+  }
+
   @override
   AppSemanticColors copyWith({
     Color? positive,

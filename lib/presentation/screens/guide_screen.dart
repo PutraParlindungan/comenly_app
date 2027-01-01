@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_links.dart';
 import '../../core/constants/app_spacing.dart';
@@ -9,6 +8,7 @@ import '../../data/models/summary_result.dart';
 import '../layout/app_destination.dart';
 import '../layout/navigation_provider.dart';
 import '../widgets/collapsible_card.dart';
+import '../widgets/external_link_launcher.dart';
 import '../widgets/sentiment_bar.dart';
 import 'onboarding_screen.dart';
 
@@ -16,34 +16,6 @@ import 'onboarding_screen.dart';
 /// so users can scan every topic at a glance).
 class GuideScreen extends ConsumerWidget {
   const GuideScreen({super.key});
-
-  Future<void> _openExternalLink(BuildContext context, Uri url) async {
-    try {
-      final launched = await launchUrl(
-        url,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched && context.mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('Tidak dapat membuka browser untuk tautan panduan.'),
-            ),
-          );
-      }
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('Tidak dapat membuka browser untuk tautan panduan.'),
-            ),
-          );
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -69,7 +41,7 @@ class GuideScreen extends ConsumerWidget {
             ],
             linkLabel: 'Buka Google Cloud Console',
             onOpenLink: () =>
-                _openExternalLink(context, AppLinks.youtubeApiGuide),
+                openExternalLink(context, AppLinks.youtubeApiGuide),
           ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
@@ -85,7 +57,7 @@ class GuideScreen extends ConsumerWidget {
             ],
             linkLabel: 'Buka Google AI Studio',
             onOpenLink: () =>
-                _openExternalLink(context, AppLinks.geminiApiKey),
+                openExternalLink(context, AppLinks.geminiApiKey),
           ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
@@ -101,7 +73,7 @@ class GuideScreen extends ConsumerWidget {
             ],
             linkLabel: 'Buka Groq Console',
             onOpenLink: () =>
-                _openExternalLink(context, AppLinks.groqApiKey),
+                openExternalLink(context, AppLinks.groqApiKey),
           ),
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
@@ -247,7 +219,7 @@ class GuideScreen extends ConsumerWidget {
     );
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.desktopPadding),
+      padding: AppSpacing.pagePadding(context),
       children: [
         const SizedBox(height: AppSpacing.sm),
         Text('Panduan', style: theme.textTheme.headlineMedium),

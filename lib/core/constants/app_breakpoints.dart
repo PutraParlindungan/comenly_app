@@ -5,5 +5,4 @@ abstract final class AppBreakpoints {
 
   static const double tabletRailWidth = 68.0;
   static const double desktopSidebarWidth = 216.0;
-  static const double contentMaxWidth = 1240.0;
 }

@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:comenly/core/utils/relative_time_formatter.dart';
 import 'package:comenly/data/local/history_database.dart';
 import 'package:comenly/data/models/byok_config.dart';
 import 'package:comenly/data/models/summary_result.dart';
 import 'package:comenly/data/models/video_metadata.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 SummaryResult _makeSummary({
@@ -132,6 +135,57 @@ void main() {
       await db.clearAll();
       list = await db.getAll();
       expect(list, isEmpty);
+    });
+
+    test('skips corrupted JSON rows (FormatException and TypeError) without failing getAll()', () async {
+      final tempDir = await Directory.systemTemp.createTemp('comenly_db_test_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final dbPath = p.join(tempDir.path, 'corrupt_test.db');
+      final testDb = HistoryDatabase(
+        factory: databaseFactoryFfi,
+        databasePath: dbPath,
+      );
+      addTearDown(testDb.close);
+
+      // Concurrent initial open/write operations must share the same opening future cleanly.
+      await Future.wait([
+        testDb.upsert(
+          _makeSummary(
+            videoId: 'vid_valid_01',
+            title: 'Video Valid',
+            createdAt: DateTime.utc(2026, 6, 3),
+          ),
+        ),
+        testDb.getAll(),
+      ]);
+
+      final rawDb = await databaseFactoryFfi.openDatabase(dbPath);
+      await rawDb.insert('summaries', {
+        'video_id': 'vid_bad_json',
+        'title': 'Bad JSON',
+        'channel_name': 'X',
+        'dominant_sentiment': 'Netral',
+        'created_at': DateTime.utc(2026, 6, 2).millisecondsSinceEpoch,
+        'result_json': '{not valid json',
+      });
+      await rawDb.insert('summaries', {
+        'video_id': 'vid_bad_type',
+        'title': 'Bad Type',
+        'channel_name': 'Y',
+        'dominant_sentiment': 'Netral',
+        'created_at': DateTime.utc(2026, 6, 1).millisecondsSinceEpoch,
+        'result_json': '{"videoMetadata": 123, "payload": "corrupt"}',
+      });
+      await rawDb.close();
+
+      final list = await testDb.getAll();
+      expect(list, hasLength(1));
+      expect(list.first.videoMetadata.videoId, 'vid_valid_01');
     });
   });
 

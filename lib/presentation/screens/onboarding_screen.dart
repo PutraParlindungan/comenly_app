@@ -33,12 +33,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _finish({required AppDestination target}) async {
-    if (!widget.isReplay) {
-      await ref.read(onboardingCompletedProvider.notifier).complete();
-    }
+    // Select destination before completing onboarding because complete() flips
+    // the root home immediately and may unmount this widget before disk I/O finishes.
     ref.read(navigationProvider.notifier).select(target);
 
-    if (widget.isReplay && mounted) {
+    if (!widget.isReplay) {
+      await ref.read(onboardingCompletedProvider.notifier).complete();
+      return;
+    }
+
+    if (mounted) {
       Navigator.of(context).pop();
     }
   }
@@ -74,13 +78,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     children: [
                       const ComenlyLogo(size: 30),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(
-                        'Comenly',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          'Comenly',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                      const Spacer(),
                       TextButton(
                         onPressed: () => _finish(
                           target: widget.isReplay

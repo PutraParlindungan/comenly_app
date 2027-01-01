@@ -223,6 +223,8 @@ class SummaryResult {
           'title': videoMetadata.title,
           'channelName': videoMetadata.channelName,
           'thumbnailUrl': videoMetadata.thumbnailUrl,
+          'platformId': videoMetadata.platformId,
+          'sourceUrl': videoMetadata.sourceUrl,
           'totalCommentCount': videoMetadata.totalCommentCount,
           'publishedAt': videoMetadata.publishedAt?.toIso8601String(),
         },
@@ -240,12 +242,16 @@ class SummaryResult {
     final rawMetaPublished = metaMap['publishedAt'];
     final rawCreatedAt = json['createdAt'];
 
+    final rawPlatformId = ((metaMap['platformId'] as String?) ?? '').trim();
+
     return SummaryResult(
       videoMetadata: VideoMetadata(
         videoId: (metaMap['videoId'] as String?) ?? '',
         title: (metaMap['title'] as String?) ?? '',
         channelName: (metaMap['channelName'] as String?) ?? '',
         thumbnailUrl: (metaMap['thumbnailUrl'] as String?) ?? '',
+        platformId: rawPlatformId.isEmpty ? 'youtube' : rawPlatformId,
+        sourceUrl: ((metaMap['sourceUrl'] as String?) ?? '').trim(),
         totalCommentCount: (metaMap['totalCommentCount'] as num?)?.toInt(),
         publishedAt: rawMetaPublished is String
             ? DateTime.tryParse(rawMetaPublished)

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/errors/dio_error_mapper.dart';
 import '../../core/utils/youtube_url_validator.dart';
 import '../models/comment_item.dart';
 import '../models/video_metadata.dart';
@@ -34,6 +35,7 @@ class YouTubeAdapter implements CommentSourceAdapter {
   static const int _minLimit = 1;
   static const int _maxLimit = 300;
   static const int _maxPages = 3;
+  static const Duration _requestTimeout = Duration(seconds: 20);
 
   final String _apiKey;
   final Dio _dio;
@@ -62,7 +64,11 @@ class YouTubeAdapter implements CommentSourceAdapter {
           'part': 'snippet,statistics',
           'id': videoId,
         },
-        options: Options(headers: {'x-goog-api-key': _apiKey}),
+        options: Options(
+          headers: {'x-goog-api-key': _apiKey},
+          sendTimeout: _requestTimeout,
+          receiveTimeout: _requestTimeout,
+        ),
         cancelToken: cancelToken,
       );
 
@@ -80,6 +86,7 @@ class YouTubeAdapter implements CommentSourceAdapter {
 
       return VideoMetadata.fromYouTubeJson(
         Map<String, dynamic>.from(items.first as Map),
+        sourceUrl: 'https://www.youtube.com/watch?v=$videoId',
       );
     } on AppException {
       rethrow;
@@ -122,7 +129,11 @@ class YouTubeAdapter implements CommentSourceAdapter {
             if (nextPageToken != null && nextPageToken.isNotEmpty)
               'pageToken': nextPageToken,
           },
-          options: Options(headers: {'x-goog-api-key': _apiKey}),
+          options: Options(
+            headers: {'x-goog-api-key': _apiKey},
+            sendTimeout: _requestTimeout,
+            receiveTimeout: _requestTimeout,
+          ),
           cancelToken: cancelToken,
         );
 
@@ -175,24 +186,9 @@ class YouTubeAdapter implements CommentSourceAdapter {
   }
 
   AppException _mapDioError(DioException error) {
-    if (error.type == DioExceptionType.cancel) {
-      return const RequestCancelledException();
-    }
-
-    if (error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.sendTimeout) {
-      return const NetworkTimeoutException(
-        'Koneksi ke YouTube timeout. Periksa jaringan lalu coba lagi.',
-      );
-    }
-
-    if (error.type == DioExceptionType.connectionError) {
-      return const OfflineException();
-    }
-
     final statusCode = error.response?.statusCode;
-    final reasons = _extractYouTubeErrorReasons(error.response?.data);
+    final reasons =
+        DioErrorMapper.extractGoogleErrorReasons(error.response?.data);
 
     if (statusCode == 403) {
       if (reasons.contains('commentsDisabled')) {
@@ -213,38 +209,17 @@ class YouTubeAdapter implements CommentSourceAdapter {
       return const VideoNotFoundException();
     }
 
-    if (statusCode == 429) {
-      return const QuotaExceededException(
-        'Batas permintaan YouTube tercapai (429). Coba beberapa saat lagi.',
-      );
-    }
-
-    if (statusCode == 400 || statusCode == 401) {
-      return ApiKeyRejectedException(
-        'YouTube API Key tidak valid atau ditolak ($statusCode).',
-      );
-    }
-
-    return const UnexpectedApiException(
-      'Gagal mengambil data dari YouTube. Periksa koneksi lalu coba lagi.',
+    return DioErrorMapper.map(
+      error,
+      serviceName: 'YouTube',
+      timeoutMessage:
+          'Koneksi ke YouTube timeout. Periksa jaringan lalu coba lagi.',
+      rateLimitMessage:
+          'Batas permintaan YouTube tercapai (429). Coba beberapa saat lagi.',
+      authRejectedMessage:
+          'YouTube API Key tidak valid atau ditolak (${statusCode ?? 401}).',
+      fallbackMessage:
+          'Gagal mengambil data dari YouTube. Periksa koneksi lalu coba lagi.',
     );
-  }
-
-  Set<String> _extractYouTubeErrorReasons(dynamic data) {
-    final reasons = <String>{};
-    if (data is Map) {
-      final error = data['error'];
-      if (error is Map) {
-        final errors = error['errors'];
-        if (errors is List) {
-          for (final item in errors) {
-            if (item is Map && item['reason'] is String) {
-              reasons.add(item['reason'] as String);
-            }
-          }
-        }
-      }
-    }
-    return reasons;
   }
 }
