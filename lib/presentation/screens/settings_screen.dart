@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/ai_models.dart';
 import '../../core/constants/app_links.dart';
+import '../../core/constants/app_motion.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
 import '../../core/theme/theme_mode_provider.dart';
@@ -526,10 +527,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                 ],
               ),
-              if (_testResult != null) ...[
-                const SizedBox(height: AppSpacing.lg),
-                _ConnectionTestSummary(result: _testResult!),
-              ],
+              ClipRect(
+                child: AnimatedSize(
+                  duration: AppMotion.of(context, AppMotion.medium),
+                  reverseDuration: AppMotion.of(context, AppMotion.exit),
+                  curve: AppMotion.standard,
+                  alignment: Alignment.topCenter,
+                  child: AnimatedSwitcher(
+                    duration: AppMotion.of(context, AppMotion.medium),
+                    reverseDuration: AppMotion.of(context, AppMotion.exit),
+                    switchInCurve: AppMotion.decelerate,
+                    switchOutCurve: AppMotion.accelerate,
+                    layoutBuilder: AppMotion.topAlignedLayoutBuilder,
+                    transitionBuilder: AppMotion.fadeSlideTransition,
+                    child: _testResult != null
+                        ? Padding(
+                            key: ValueKey(_testResult),
+                            padding: const EdgeInsets.only(top: AppSpacing.lg),
+                            child: _ConnectionTestSummary(result: _testResult!),
+                          )
+                        : const SizedBox(
+                            key: ValueKey('no_test_result'),
+                            width: double.infinity,
+                            height: 0,
+                          ),
+                  ),
+                ),
+              ),
               const SizedBox(height: AppSpacing.lg),
               const Divider(),
               const SizedBox(height: AppSpacing.md),

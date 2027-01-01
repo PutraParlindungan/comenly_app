@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/app_motion.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
 import '../../domain/services/summarizer_orchestrator.dart';
@@ -35,10 +36,17 @@ class LoadingProgressCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress.progress,
-                minHeight: 6,
-                backgroundColor: semantic.surfaceMuted,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: progress.progress.clamp(0.0, 1.0)),
+                duration: AppMotion.of(context, AppMotion.medium),
+                curve: AppMotion.standard,
+                builder: (context, value, _) {
+                  return LinearProgressIndicator(
+                    value: value,
+                    minHeight: 6,
+                    backgroundColor: semantic.surfaceMuted,
+                  );
+                },
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -111,10 +119,12 @@ class _StageRow extends StatelessWidget {
     final Widget icon = switch (state) {
       _StageStatus.done => Icon(
           Icons.check_circle_rounded,
+          key: const ValueKey(_StageStatus.done),
           size: 18,
           color: semantic.positive,
         ),
       _StageStatus.active => SizedBox(
+          key: const ValueKey(_StageStatus.active),
           width: 16,
           height: 16,
           child: CircularProgressIndicator(
@@ -124,6 +134,7 @@ class _StageRow extends StatelessWidget {
         ),
       _StageStatus.pending => Icon(
           Icons.radio_button_unchecked_rounded,
+          key: const ValueKey(_StageStatus.pending),
           size: 18,
           color: semantic.subtleDivider,
         ),
@@ -131,7 +142,25 @@ class _StageRow extends StatelessWidget {
 
     return Row(
       children: [
-        SizedBox(width: 20, child: Center(child: icon)),
+        SizedBox(
+          width: 20,
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: AppMotion.of(context, AppMotion.fast),
+              reverseDuration: AppMotion.of(context, AppMotion.exit),
+              switchInCurve: AppMotion.decelerate,
+              switchOutCurve: AppMotion.accelerate,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.85, end: 1.0).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: icon,
+            ),
+          ),
+        ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: Text(

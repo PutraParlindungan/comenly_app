@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/app_motion.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
 
@@ -113,8 +114,8 @@ class _CollapsibleCardState extends State<CollapsibleCard> {
                   const SizedBox(width: AppSpacing.xs),
                   AnimatedRotation(
                     turns: expanded ? 0.5 : 0.0,
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
+                    duration: AppMotion.of(context, AppMotion.medium),
+                    curve: AppMotion.standard,
                     child: Icon(
                       Icons.keyboard_arrow_down_rounded,
                       size: 22,
@@ -127,8 +128,9 @@ class _CollapsibleCardState extends State<CollapsibleCard> {
           ),
           ClipRect(
             child: AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
+              duration: AppMotion.of(context, AppMotion.medium),
+              reverseDuration: AppMotion.of(context, AppMotion.exit),
+              curve: AppMotion.standard,
               alignment: Alignment.topCenter,
               child: expanded
                   ? Column(

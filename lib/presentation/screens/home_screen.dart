@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/app_motion.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
 import '../../core/utils/relative_time_formatter.dart';
@@ -152,7 +153,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 200),
+          duration: AppMotion.of(context, AppMotion.medium),
+          reverseDuration: AppMotion.of(context, AppMotion.exit),
+          switchInCurve: AppMotion.decelerate,
+          switchOutCurve: AppMotion.accelerate,
+          layoutBuilder: AppMotion.topAlignedLayoutBuilder,
+          transitionBuilder: AppMotion.fadeSlideTransition,
           child: summaryState.isLoading
               ? LoadingProgressCard(
                   key: const ValueKey('home_loading_card'),
@@ -297,18 +303,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
         ),
-        if (!summaryState.isLoading && summaryState.error != null) ...[
-          const SizedBox(height: AppSpacing.lg),
-          CalmErrorCard(
-            error: summaryState.error!,
-            onOpenSettings: _openSettings,
-            onRetry: () => _startSummarize(
-              overrideUrl: summaryState.lastUrl,
-              overrideLimit: summaryState.lastLimit,
+        ClipRect(
+          child: AnimatedSize(
+            duration: AppMotion.of(context, AppMotion.medium),
+            reverseDuration: AppMotion.of(context, AppMotion.exit),
+            curve: AppMotion.standard,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: AppMotion.of(context, AppMotion.medium),
+              reverseDuration: AppMotion.of(context, AppMotion.exit),
+              switchInCurve: AppMotion.decelerate,
+              switchOutCurve: AppMotion.accelerate,
+              layoutBuilder: AppMotion.topAlignedLayoutBuilder,
+              transitionBuilder: AppMotion.fadeSlideTransition,
+              child: !summaryState.isLoading && summaryState.error != null
+                  ? Padding(
+                      key: ValueKey(summaryState.error.runtimeType),
+                      padding: const EdgeInsets.only(top: AppSpacing.lg),
+                      child: CalmErrorCard(
+                        error: summaryState.error!,
+                        onOpenSettings: _openSettings,
+                        onRetry: () => _startSummarize(
+                          overrideUrl: summaryState.lastUrl,
+                          overrideLimit: summaryState.lastLimit,
+                        ),
+                        onDismiss: () =>
+                            ref.read(summarizerProvider.notifier).clearError(),
+                      ),
+                    )
+                  : const SizedBox(
+                      key: ValueKey('no_home_error'),
+                      width: double.infinity,
+                      height: 0,
+                    ),
             ),
-            onDismiss: () => ref.read(summarizerProvider.notifier).clearError(),
           ),
-        ],
+        ),
       ],
     );
 
@@ -577,8 +607,8 @@ class _PillOption extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
+          duration: AppMotion.of(context, AppMotion.fast),
+          curve: AppMotion.standard,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected ? surfaceColor : Colors.transparent,

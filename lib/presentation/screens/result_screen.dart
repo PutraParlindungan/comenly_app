@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_breakpoints.dart';
+import '../../core/constants/app_motion.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_semantic_colors.dart';
@@ -333,7 +334,12 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
         ),
         const SizedBox(height: AppSpacing.lg),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
+          duration: AppMotion.of(context, AppMotion.fast),
+          reverseDuration: AppMotion.of(context, AppMotion.exit),
+          switchInCurve: AppMotion.decelerate,
+          switchOutCurve: AppMotion.accelerate,
+          layoutBuilder: AppMotion.topAlignedLayoutBuilder,
+          transitionBuilder: AppMotion.fadeSlideTransition,
           child: KeyedSubtree(
             key: ValueKey(_selectedTab),
             child: switch (_selectedTab) {
@@ -399,25 +405,55 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
             AppSpacing.desktopPadding,
           ),
           children: [
-            if (_isRefreshing) ...[
-              LoadingProgressCard(
-                progress: _refreshProgress ??
-                    SummarizationProgress.fromStage(
-                      SummarizationStage.fetchingMetadata,
-                    ),
-                onCancel: _cancelRefresh,
+            ClipRect(
+              child: AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.medium),
+                reverseDuration: AppMotion.of(context, AppMotion.exit),
+                curve: AppMotion.standard,
+                alignment: Alignment.topCenter,
+                child: AnimatedSwitcher(
+                  duration: AppMotion.of(context, AppMotion.medium),
+                  reverseDuration: AppMotion.of(context, AppMotion.exit),
+                  switchInCurve: AppMotion.decelerate,
+                  switchOutCurve: AppMotion.accelerate,
+                  layoutBuilder: AppMotion.topAlignedLayoutBuilder,
+                  transitionBuilder: AppMotion.fadeSlideTransition,
+                  child: _isRefreshing
+                      ? Padding(
+                          key: const ValueKey('result_refresh_loading'),
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpacing.sectionGap,
+                          ),
+                          child: LoadingProgressCard(
+                            progress: _refreshProgress ??
+                                SummarizationProgress.fromStage(
+                                  SummarizationStage.fetchingMetadata,
+                                ),
+                            onCancel: _cancelRefresh,
+                          ),
+                        )
+                      : (_refreshError != null
+                          ? Padding(
+                              key: ValueKey(_refreshError.runtimeType),
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sectionGap,
+                              ),
+                              child: CalmErrorCard(
+                                error: _refreshError!,
+                                onOpenSettings: _openSettingsAndPop,
+                                onRetry: _refreshSummary,
+                                onDismiss: () =>
+                                    setState(() => _refreshError = null),
+                              ),
+                            )
+                          : const SizedBox(
+                              key: ValueKey('result_no_banner'),
+                              width: double.infinity,
+                              height: 0,
+                            )),
+                ),
               ),
-              const SizedBox(height: AppSpacing.sectionGap),
-            ],
-            if (!_isRefreshing && _refreshError != null) ...[
-              CalmErrorCard(
-                error: _refreshError!,
-                onOpenSettings: _openSettingsAndPop,
-                onRetry: _refreshSummary,
-                onDismiss: () => setState(() => _refreshError = null),
-              ),
-              const SizedBox(height: AppSpacing.sectionGap),
-            ],
+            ),
 
             // 1. Video Header
             _VideoHeader(
@@ -754,11 +790,21 @@ class _TopicsSection extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: (topics[i].persen / 100).clamp(0.0, 1.0),
-                        minHeight: 5,
-                        backgroundColor: semantic.surfaceMuted,
-                        color: theme.colorScheme.primary,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(
+                          begin: 0.0,
+                          end: (topics[i].persen / 100).clamp(0.0, 1.0),
+                        ),
+                        duration: AppMotion.of(context, AppMotion.emphasis),
+                        curve: AppMotion.decelerate,
+                        builder: (context, value, _) {
+                          return LinearProgressIndicator(
+                            value: value,
+                            minHeight: 5,
+                            backgroundColor: semantic.surfaceMuted,
+                            color: theme.colorScheme.primary,
+                          );
+                        },
                       ),
                     ),
                   ],

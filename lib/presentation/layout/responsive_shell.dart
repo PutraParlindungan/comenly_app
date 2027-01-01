@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_breakpoints.dart';
+import '../../core/constants/app_motion.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_semantic_colors.dart';
 import '../../data/models/summary_result.dart';
@@ -55,7 +56,7 @@ class _ResponsiveShellState extends ConsumerState<ResponsiveShell> {
     final notifier = ref.read(navigationProvider.notifier);
     final onReload = ref.read(appReloadProvider);
 
-    final pages = IndexedStack(
+    final pages = _DestinationFadeHost(
       key: _contentKey,
       index: destination.index,
       children: _screens,
@@ -269,8 +270,8 @@ class _DesktopShell extends StatelessWidget {
           children: [
             AnimatedContainer(
               key: const Key('desktop_sidebar'),
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
+              duration: AppMotion.of(context, AppMotion.medium),
+              curve: AppMotion.standard,
               width: isCollapsed
                   ? AppBreakpoints.tabletRailWidth
                   : AppBreakpoints.desktopSidebarWidth,
@@ -534,19 +535,27 @@ class _SidebarCompactItem extends StatelessWidget {
 
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: isSelected ? activeBg : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-        child: InkWell(
-          onTap: onTap,
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.fast),
+        curve: AppMotion.standard,
+        decoration: BoxDecoration(
+          color: isSelected ? activeBg : Colors.transparent,
           borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-          child: SizedBox(
-            width: 44,
-            height: 40,
-            child: Icon(
-              icon,
-              size: 20,
-              color: isSelected ? colorScheme.primary : semantic.textSecondary,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
+            child: SizedBox(
+              width: 44,
+              height: 40,
+              child: Icon(
+                icon,
+                size: 20,
+                color: isSelected ? colorScheme.primary : semantic.textSecondary,
+              ),
             ),
           ),
         ),
@@ -574,39 +583,49 @@ class _SidebarNavItem extends StatelessWidget {
       alpha: Theme.of(context).brightness == Brightness.light ? 0.12 : 0.16,
     );
 
-    return Material(
-      color: isSelected ? activeBg : Colors.transparent,
-      borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-      child: InkWell(
-        onTap: onTap,
+    return AnimatedContainer(
+      duration: AppMotion.of(context, AppMotion.fast),
+      curve: AppMotion.standard,
+      decoration: BoxDecoration(
+        color: isSelected ? activeBg : Colors.transparent,
         borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: 10,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                isSelected ? destination.selectedIcon : destination.icon,
-                size: 20,
-                color: isSelected ? colorScheme.primary : semantic.textSecondary,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  destination.label,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurface,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppSpacing.controlRadius),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 10,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isSelected ? destination.selectedIcon : destination.icon,
+                  size: 20,
+                  color:
+                      isSelected ? colorScheme.primary : semantic.textSecondary,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    destination.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w500,
+                      color: isSelected
+                          ? colorScheme.primary
+                          : colorScheme.onSurface,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -705,7 +724,10 @@ class _CollapsedBrandToggleState extends State<_CollapsedBrandToggle> {
             onFocusChange: (focused) => setState(() => _isFocused = focused),
             borderRadius: BorderRadius.circular(8),
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 160),
+              duration: AppMotion.of(context, AppMotion.fast),
+              reverseDuration: AppMotion.of(context, AppMotion.exit),
+              switchInCurve: AppMotion.decelerate,
+              switchOutCurve: AppMotion.accelerate,
               transitionBuilder: (child, animation) => FadeTransition(
                 opacity: animation,
                 child: ScaleTransition(
@@ -736,6 +758,84 @@ class _CollapsedBrandToggleState extends State<_CollapsedBrandToggle> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Preserves each top-level destination's subtree state via [IndexedStack] while
+/// playing a crisp GPU-composited fade on destination switch and blocking focus
+/// or pointer interactions on hidden tabs.
+class _DestinationFadeHost extends StatefulWidget {
+  const _DestinationFadeHost({
+    super.key,
+    required this.index,
+    required this.children,
+  });
+
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<_DestinationFadeHost> createState() => _DestinationFadeHostState();
+}
+
+class _DestinationFadeHostState extends State<_DestinationFadeHost>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: AppMotion.fast,
+      value: 1.0,
+    );
+    _opacity = CurvedAnimation(
+      parent: _controller,
+      curve: AppMotion.decelerate,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _DestinationFadeHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      final duration = AppMotion.of(context, AppMotion.fast);
+      if (duration == Duration.zero) {
+        _controller.value = 1.0;
+      } else {
+        _controller.duration = duration;
+        _controller.forward(from: 0.0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: IndexedStack(
+        index: widget.index,
+        children: [
+          for (var i = 0; i < widget.children.length; i++)
+            ExcludeFocus(
+              excluding: i != widget.index,
+              child: IgnorePointer(
+                ignoring: i != widget.index,
+                child: widget.children[i],
+              ),
+            ),
+        ],
       ),
     );
   }
