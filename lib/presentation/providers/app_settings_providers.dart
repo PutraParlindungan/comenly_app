@@ -52,8 +52,8 @@ class AppVersionInfo {
 
   String get displayVersion {
     if (version.isEmpty) return '';
-    if (buildNumber.isEmpty) return 'Versi $version';
-    return 'Versi $version (Build $buildNumber)';
+    final normalized = version.startsWith('v') ? version : 'v$version';
+    return 'Versi $normalized';
   }
 }
 

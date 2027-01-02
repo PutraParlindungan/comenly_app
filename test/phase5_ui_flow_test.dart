@@ -15,7 +15,6 @@ import 'package:comenly/domain/services/summarizer_orchestrator.dart';
 import 'package:comenly/main.dart';
 import 'package:comenly/presentation/providers/app_settings_providers.dart';
 import 'package:comenly/presentation/providers/summarizer_provider.dart';
-import 'package:comenly/presentation/screens/settings_screen.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -192,12 +191,12 @@ void main() {
       await tester.tap(find.text('Setelan'));
       await tester.pumpAndSettle();
 
-      // BYOK starts collapsed when keys are already configured, with status pill visible.
+      // Settings hub shows status pill before opening the Koneksi & API sub-page.
       expect(find.text('BYOK aktif'), findsOneWidget);
       expect(find.byKey(const Key('ai_provider_dropdown')), findsNothing);
 
-      // Expand BYOK card.
-      await tester.tap(find.byKey(const Key('byok_collapsible_header')));
+      // Open Koneksi & API sub-page.
+      await tester.tap(find.byKey(const Key('settings_menu_connection_api')));
       await tester.pumpAndSettle();
 
       // Switch provider Gemini -> Groq; model dropdown updates automatically.
@@ -526,22 +525,17 @@ void main() {
         await tester.tap(find.text('Setelan'));
         await tester.pumpAndSettle();
 
-        // Expand BYOK card.
-        await tester.tap(find.byKey(const Key('byok_collapsible_header')));
+        // Open Koneksi & API sub-page.
+        await tester.tap(find.byKey(const Key('settings_menu_connection_api')));
         await tester.pumpAndSettle();
 
-        final settingsScroll = find
-            .descendant(
-              of: find.byType(SettingsScreen),
-              matching: find.byType(Scrollable),
-            )
-            .first;
+        final subPageScroll = find.byType(Scrollable).last;
 
         final testBtn = find.byKey(const Key('test_connection_button'));
         await tester.scrollUntilVisible(
           testBtn,
           200,
-          scrollable: settingsScroll,
+          scrollable: subPageScroll,
         );
         await tester.ensureVisible(testBtn);
         await tester.pumpAndSettle();

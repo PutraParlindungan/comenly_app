@@ -9,6 +9,7 @@ abstract final class AppSpacing {
   static const double md = 12.0;
   static const double lg = 16.0;
   static const double cardPadding = 20.0;
+  static const double blockGap = 20.0;
   static const double sectionGap = 24.0;
   static const double desktopPadding = 32.0;
 
@@ -34,6 +35,29 @@ abstract final class AppSpacing {
     return const EdgeInsets.fromLTRB(
       desktopPadding,
       desktopPadding,
+      desktopPadding,
+      desktopPadding,
+    );
+  }
+
+  /// Responsive padding for pushed sub-pages that already render an [AppBar],
+  /// keeping the desktop scrollbar flush against the right window edge.
+  static EdgeInsets subPagePadding(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width < AppBreakpoints.mobileMaxWidth) {
+      return const EdgeInsets.fromLTRB(lg, lg, lg, desktopPadding);
+    }
+    if (width <= AppBreakpoints.tabletMaxWidth) {
+      return const EdgeInsets.fromLTRB(
+        sectionGap,
+        lg,
+        sectionGap,
+        desktopPadding,
+      );
+    }
+    return const EdgeInsets.fromLTRB(
+      desktopPadding,
+      sectionGap,
       desktopPadding,
       desktopPadding,
     );

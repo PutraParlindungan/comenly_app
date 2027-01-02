@@ -6,7 +6,6 @@ import 'package:comenly/data/models/video_metadata.dart';
 import 'package:comenly/main.dart';
 import 'package:comenly/presentation/providers/summarizer_provider.dart';
 import 'package:comenly/presentation/screens/history_screen.dart';
-import 'package:comenly/presentation/screens/settings_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -186,31 +185,10 @@ void main() {
       await tester.tap(find.text('Setelan'));
       await tester.pumpAndSettle();
 
-      final settingsScrollable = find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-
-      final platformHeader = find.byKey(
-        const Key('platform_data_collapsible_header'),
-      );
-      await tester.scrollUntilVisible(
-        platformHeader,
-        250,
-        scrollable: settingsScrollable,
-      );
-      await tester.ensureVisible(platformHeader);
-      await tester.tap(platformHeader);
+      await tester.tap(find.byKey(const Key('settings_menu_platform_data')));
       await tester.pumpAndSettle();
 
       final clearTile = find.byKey(const Key('clear_history_tile'));
-      await tester.scrollUntilVisible(
-        clearTile,
-        250,
-        scrollable: settingsScrollable,
-      );
       await tester.ensureVisible(clearTile);
       await tester.pumpAndSettle();
       await tester.tap(clearTile);
@@ -258,6 +236,11 @@ void main() {
         find.text('Baca intinya saja,\nbukan ribuan komentar.'),
         findsOneWidget,
       );
+
+      // Skipping replayed onboarding returns to the Guide tab.
+      await tester.tap(find.text('Lewati'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cara membuat API Key gratis'), findsOneWidget);
     });
   });
 }

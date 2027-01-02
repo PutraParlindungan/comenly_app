@@ -80,13 +80,15 @@ void main() {
 
         await tester.tap(find.text('Setelan'));
         await tester.pumpAndSettle();
-        expect(find.text('Mode Koneksi API'), findsOneWidget);
+        expect(find.text('Koneksi & API'), findsOneWidget);
+        expect(find.text('Tampilan'), findsOneWidget);
+        expect(find.text('Platform & Data'), findsOneWidget);
 
         // Resize down to mobile and verify Setelan remains active.
         tester.view.physicalSize = const Size(420, 800);
         await tester.pumpAndSettle();
         expect(find.byType(AppBar), findsOneWidget);
-        expect(find.text('Mode Koneksi API'), findsOneWidget);
+        expect(find.text('Koneksi & API'), findsOneWidget);
       },
     );
 
@@ -102,20 +104,9 @@ void main() {
         await tester.tap(find.text('Setelan'));
         await tester.pumpAndSettle();
 
-        final appearanceHeader = find.byKey(
-          const Key('appearance_collapsible_header'),
-        );
-        await tester.scrollUntilVisible(
-          appearanceHeader,
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.ensureVisible(appearanceHeader);
-        await tester.tap(appearanceHeader);
+        await tester.tap(find.byKey(const Key('settings_menu_appearance')));
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Light'));
-        await tester.pumpAndSettle();
         await tester.tap(find.text('Light'));
         await tester.pumpAndSettle();
         expect(app().themeMode, ThemeMode.light);
@@ -125,6 +116,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(app().themeMode, ThemeMode.dark);
         expect(prefs.getString('theme_mode'), 'dark');
+
+        // Navigate back to the Settings hub and confirm summary subtitle updated.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Koneksi & API'), findsOneWidget);
 
         // Verify dark theme keeps strictly neutral charcoal canvas with Sky Coastal accent.
         final darkTheme = app().darkTheme!;
@@ -188,7 +184,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(prefs.getBool('has_completed_onboarding'), isTrue);
-        expect(find.text('Konfigurasi BYOK'), findsOneWidget);
+        expect(find.text('Koneksi & API'), findsOneWidget);
       },
     );
 
@@ -207,7 +203,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(BottomSheet), findsNothing);
-        expect(find.text('Konfigurasi BYOK'), findsOneWidget);
+        expect(find.text('Koneksi & API'), findsOneWidget);
       },
     );
 
@@ -226,22 +222,20 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(Dialog), findsNothing);
-        expect(find.text('Konfigurasi BYOK'), findsOneWidget);
+        expect(find.text('Koneksi & API'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'Settings saves BYOK keys to secure storage, persists across restart, and replays Onboarding',
+      'Settings saves BYOK keys via sub-page, omits Onboarding replay in Platform & Data, and persists across restart',
       (tester) async {
         final prefs = await _pumpAppWithSize(tester, const Size(1100, 800));
 
         await tester.tap(find.text('Setelan'));
         await tester.pumpAndSettle();
 
-        // Expand Connection Mode card and verify Direct mode segment is disabled.
-        await tester.tap(
-          find.byKey(const Key('connection_mode_collapsible_header')),
-        );
+        // Open merged Connection & API sub-page and verify Direct mode segment is disabled.
+        await tester.tap(find.byKey(const Key('settings_menu_connection_api')));
         await tester.pumpAndSettle();
 
         final directSegment = tester
@@ -274,41 +268,18 @@ void main() {
 
         expect(find.text('BYOK aktif'), findsOneWidget);
 
-        // Expand Platform & Data card, then replay onboarding from Settings.
-        final platformHeader = find.byKey(
-          const Key('platform_data_collapsible_header'),
-        );
-        await tester.scrollUntilVisible(
-          platformHeader,
-          250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.ensureVisible(platformHeader);
-        await tester.tap(platformHeader);
+        // Navigate back to Settings hub and verify Platform & Data omits Onboarding replay.
+        await tester.pageBack();
         await tester.pumpAndSettle();
+        expect(find.text('BYOK aktif'), findsOneWidget);
 
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('replay_onboarding_tile')),
-          250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.ensureVisible(
-          find.byKey(const Key('replay_onboarding_tile')),
-        );
+        await tester.tap(find.byKey(const Key('settings_menu_platform_data')));
         await tester.pumpAndSettle();
-        // Scroll slightly further so the bottom save SnackBar never covers the tile.
-        ScaffoldMessenger.of(
-          tester.element(find.byKey(const Key('replay_onboarding_tile'))),
-        ).hideCurrentSnackBar();
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('replay_onboarding_tile')));
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Baca intinya saja,\nbukan ribuan komentar.'),
-          findsOneWidget,
-        );
+        expect(find.text('Platform aktif: YouTube'), findsOneWidget);
+        expect(find.byKey(const Key('replay_onboarding_tile')), findsNothing);
+        expect(find.text('Buka ulang panduan awal'), findsNothing);
 
-        await tester.tap(find.text('Lewati'));
+        await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.text('Setelan'), findsWidgets);
 
@@ -327,6 +298,129 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('BYOK aktif (Groq)'), findsOneWidget);
+      },
+    );
+  });
+
+  group('Settings Adaptive Sub-page Navigation (Desktop vs Mobile)', () {
+    testWidgets(
+      'keeps desktop sidebar visible inside Settings sub-pages and supports Back, re-tapping Setelan, and switching tabs',
+      (tester) async {
+        await _pumpAppWithSize(tester, const Size(1100, 800));
+
+        await tester.tap(find.text('Setelan'));
+        await tester.pumpAndSettle();
+
+        // Open Koneksi & API inline: sidebar stays visible, BackButton returns to hub.
+        await tester.tap(find.byKey(const Key('settings_menu_connection_api')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('desktop_sidebar')), findsOneWidget);
+        expect(find.text('Mode Koneksi API'), findsOneWidget);
+        expect(find.byType(BackButton), findsOneWidget);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('settings_menu_connection_api')), findsOneWidget);
+
+        // Open Tampilan inline, then tap Setelan in sidebar to return to hub.
+        await tester.tap(find.byKey(const Key('settings_menu_appearance')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('desktop_sidebar')), findsOneWidget);
+        expect(find.text('Tema Aplikasi'), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('desktop_sidebar')),
+            matching: find.text('Setelan'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('settings_menu_appearance')), findsOneWidget);
+
+        // Open Platform & Data inline, then tap Beranda in sidebar to switch tab directly.
+        await tester.tap(find.byKey(const Key('settings_menu_platform_data')));
+        await tester.pumpAndSettle();
+        expect(find.text('Platform aktif: YouTube'), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('desktop_sidebar')),
+            matching: find.text('Beranda'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Rangkum komentar YouTube'), findsOneWidget);
+
+        // Returning to Setelan lands cleanly back on the hub.
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('desktop_sidebar')),
+            matching: find.text('Setelan'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('settings_menu_connection_api')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'hides mobile bottomNavigationBar inside Settings sub-pages and restores it on Back',
+      (tester) async {
+        await _pumpAppWithSize(tester, const Size(420, 800));
+
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('mobile_bottom_nav')),
+            matching: find.text('Setelan'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('mobile_bottom_nav')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('settings_menu_appearance')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tema Aplikasi'), findsOneWidget);
+        expect(find.byKey(const Key('mobile_bottom_nav')), findsNothing);
+        expect(find.byType(BackButton), findsOneWidget);
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('mobile_bottom_nav')), findsOneWidget);
+        expect(find.byKey(const Key('settings_menu_appearance')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'hands off active Settings sub-page smoothly when resizing Desktop <-> Mobile',
+      (tester) async {
+        await _pumpAppWithSize(tester, const Size(1100, 800));
+
+        await tester.tap(find.text('Setelan'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settings_menu_appearance')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('desktop_sidebar')), findsOneWidget);
+        expect(find.text('Tema Aplikasi'), findsOneWidget);
+        expect(find.byType(AppBar), findsOneWidget);
+
+        // Shrink window to mobile (< 600px): promotes to root route with single AppBar & no bottom bar.
+        tester.view.physicalSize = const Size(420, 800);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tema Aplikasi'), findsOneWidget);
+        expect(find.byKey(const Key('mobile_bottom_nav')), findsNothing);
+        expect(find.byType(AppBar), findsOneWidget);
+
+        // Widen window back to desktop (> 900px): hands back inline with desktop sidebar visible.
+        tester.view.physicalSize = const Size(1100, 800);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('desktop_sidebar')), findsOneWidget);
+        expect(find.text('Tema Aplikasi'), findsOneWidget);
+        expect(find.byType(AppBar), findsOneWidget);
       },
     );
   });

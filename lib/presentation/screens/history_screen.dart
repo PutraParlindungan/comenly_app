@@ -134,12 +134,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 : null,
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
 
         // Sentiment filter chips
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             for (final option in _SentimentFilter.values)
               _SentimentFilterChip(
@@ -156,7 +156,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.blockGap),
 
         historyAsync.when(
           loading: () => const HistorySkeletonList(itemCount: 4),

@@ -62,34 +62,11 @@ void main() {
       await tester.tap(find.text('Setelan'));
       await tester.pumpAndSettle();
 
-      final settingsScrollable = find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
+      // Verify dynamic version badge format on Settings hub.
+      expect(find.byKey(const Key('app_version_text')), findsOneWidget);
+      expect(find.text('Versi v2.3.4'), findsOneWidget);
 
-      final appearanceHeader = find.byKey(
-        const Key('appearance_collapsible_header'),
-      );
-      await tester.scrollUntilVisible(
-        appearanceHeader,
-        200,
-        scrollable: settingsScrollable,
-      );
-      await tester.ensureVisible(appearanceHeader);
-      await tester.pumpAndSettle();
-      await tester.tap(appearanceHeader);
-      await tester.pumpAndSettle();
-
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('text_scale_increase_button')),
-        200,
-        scrollable: settingsScrollable,
-      );
-      await tester.ensureVisible(
-        find.byKey(const Key('text_scale_increase_button')),
-      );
+      await tester.tap(find.byKey(const Key('settings_menu_appearance')));
       await tester.pumpAndSettle();
 
       expect(find.text('100%'), findsOneWidget);
@@ -104,13 +81,9 @@ void main() {
       expect(find.text('100%'), findsOneWidget);
       expect(prefs.getDouble('text_scale_factor'), closeTo(1.0, 0.001));
 
-      // Verify dynamic version card at bottom of Settings.
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('app_version_text')),
-        250,
-        scrollable: settingsScrollable,
-      );
-      expect(find.text('Versi 2.3.4 (Build 12)'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Versi v2.3.4'), findsOneWidget);
     },
   );
 
@@ -237,7 +210,7 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
-      // Expand every collapsible card inside Settings at 360px @ 130%.
+      // Open every Settings sub-page at 360px @ 130% and verify zero overflow.
       final settingsScroll = find
           .descendant(
             of: find.byType(SettingsScreen),
@@ -245,19 +218,23 @@ void main() {
           )
           .first;
       for (final keyName in const [
-        'connection_mode_collapsible_header',
-        'appearance_collapsible_header',
-        'platform_data_collapsible_header',
+        'settings_menu_connection_api',
+        'settings_menu_appearance',
+        'settings_menu_platform_data',
       ]) {
-        final header = find.byKey(Key(keyName));
+        final menuItem = find.byKey(Key(keyName));
         await tester.scrollUntilVisible(
-          header,
+          menuItem,
           200,
           scrollable: settingsScroll,
         );
-        await tester.ensureVisible(header);
+        await tester.ensureVisible(menuItem);
         await tester.pumpAndSettle();
-        await tester.tap(header);
+        await tester.tap(menuItem);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.pageBack();
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }

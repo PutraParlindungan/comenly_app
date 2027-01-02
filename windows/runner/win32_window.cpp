@@ -150,7 +150,8 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  // Open maximized by default while preserving the 1280x720 normal restore bounds.
+  return ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
 }
 
 // static

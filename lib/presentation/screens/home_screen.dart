@@ -365,7 +365,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: modelCard),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: AppSpacing.lg),
                 Expanded(child: historyCountCard),
               ],
             ),
@@ -375,7 +375,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         return Column(
           children: [
             SizedBox(width: double.infinity, child: modelCard),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
             SizedBox(width: double.infinity, child: historyCountCard),
           ],
         );
@@ -522,7 +522,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ],
             const SizedBox(height: AppSpacing.sectionGap),
             promptArea,
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.blockGap),
             quickInfoSection,
             const SizedBox(height: AppSpacing.sectionGap),
             historyCard,
@@ -658,13 +658,13 @@ class _QuickInfoCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
-            vertical: 14,
+            vertical: 10,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label, style: theme.textTheme.labelMedium),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               Text(
                 value,
                 maxLines: 1,

@@ -10,7 +10,7 @@ import '../providers/app_settings_providers.dart';
 import '../widgets/comenly_logo.dart';
 
 /// Three-slide first-run onboarding screen.
-/// When [isReplay] is true (opened from Settings), finishing pops the route
+/// When [isReplay] is true (opened from Guide), finishing pops the route
 /// without resetting the persisted onboarding flag.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key, this.isReplay = false});
@@ -106,7 +106,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   TextButton(
                     onPressed: () => _finish(
                       target: widget.isReplay
-                          ? AppDestination.settings
+                          ? AppDestination.guide
                           : AppDestination.home,
                     ),
                     child: const Text('Lewati'),
